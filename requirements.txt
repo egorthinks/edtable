@@ -2,3 +2,5 @@
 
 flet==0.86.5
 ortools==9.15.6755
+pyqt5==5.15.11
+pyqt5designer==5.14.1
