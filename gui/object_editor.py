@@ -18,11 +18,14 @@ Table_states = {
     2: ["", "#ff6a6a"],
 }
 
+ICONS_DIR = os.path.join(os.path.dirname(__file__), "icons")
+
 class ObjectEditorWindow(QtWidgets.QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
         uic.loadUi("tree.ui", self)
+        self.setWindowIcon(QtGui.QIcon(os.path.join(ICONS_DIR, "app.svg")))
 
         self.EDITOR_PAGES = {
             Folder: self.Group_settings,
@@ -30,6 +33,17 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
             Student: self.Student_edit,
             Classroom: self.Classroom_edit,
             None: self.NotSelected
+        }
+
+        self.ICONS_FILES = {
+            Teacher: "person.svg",
+            Student: "person.svg",
+            Classroom: "classroom.svg",
+        }
+
+        self.ICONS = {
+            cls: QtGui.QIcon(os.path.join(ICONS_DIR, name))
+            for cls, name in self.ICONS_FILES.items()
         }
 
         # Таблица расписания кабинета 
@@ -46,6 +60,16 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
 
         self.SetTimeTable.cellClicked.connect(self.on_cell_clicked)
 
+        self.SetTimeTable_teach.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+
+        for row in range(self.SetTimeTable_teach.rowCount()):
+            for column in range(self.SetTimeTable_teach.columnCount()):
+                item = QtWidgets.QTableWidgetItem()
+                self.SetTimeTable_teach.setItem(row, column, item)
+                self.apply_state(item, 0)
+
+        self.SetTimeTable_teach.cellClicked.connect(self.on_cell_clicked)
+
         # Дерево объектов
         self.FileEditor.setCurrentWidget(self.NotSelected)
         self.SchoolTree.customContextMenuRequested.connect(self.show_tree_menu)
@@ -59,7 +83,7 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
         if isinstance(obj, Folder):
             icon = self.style().standardIcon(QtWidgets.QStyle.SP_DirIcon)
         else:
-            icon = self.style().standardIcon(QtWidgets.QStyle.SP_FileIcon)
+            icon = self.ICONS.get(type(obj), QtGui.QIcon())
             item.setFlags(item.flags() & ~QtCore.Qt.ItemIsDropEnabled)
         item.setIcon(0, icon)
 
@@ -107,7 +131,8 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
         self.FileEditor.setCurrentWidget(page)
 
     def on_cell_clicked(self, row, column) -> None:
-        item = self.SetTimeTable.item(row, column)
+        table = self.sender()
+        item = table.item(row, column)
         state = item.data(QtCore.Qt.UserRole)
         self.apply_state(item, (state + 1) % 3)
 
@@ -126,8 +151,12 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
                 TableState[-1].append(self.SetTimeTable.item(row, column).data(QtCore.Qt.UserRole))
         return TableState
 
-
-app = QtWidgets.QApplication(sys.argv)
-main_window = ObjectEditorWindow()
-main_window.show()
-sys.exit(app.exec_())
+if __name__ == "__main__":
+    app = QtWidgets.QApplication(sys.argv)
+    main_window = ObjectEditorWindow()
+    folder = main_window.add_object(Folder("Тестовая папка"))
+    main_window.add_object(Student("Тестовый ученик"), folder)
+    main_window.add_object(Teacher("Тестовый учитель"), folder)
+    main_window.add_object(Classroom("Тестовый кабинет"), folder)
+    main_window.show()
+    sys.exit(app.exec_())
