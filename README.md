@@ -80,6 +80,24 @@ python -m edtable examples/school.json
   в классе. Обмен не может отнять очки ни у кого, кроме инициатора, и не может
   добавить окон; у тех, чьи уроки сдвинулись, спрашивают согласие.
 
+## Хранение расписаний
+
+Расписания лежат в одном файле SQLite (`sqlite3` из стандартной библиотеки,
+ставить ничего не нужно). Каждое сохранение — отдельная версия, справочники
+(учителя, классы, аудитории, предметы, занятия) общие.
+
+```python
+from edtable.storage import ScheduleStore
+
+with ScheduleStore("edtable.sqlite3") as store:
+    sid = store.save(schedule, "после биржи")
+    grid_5a = store.load_for_group(sid, "5a")       # только уроки класса
+    ivanova = store.load_for_teacher(sid, "ivanova")
+    store.list_schedules()                          # все версии, новые первыми
+```
+
+Сами файлы `*.sqlite3` в git не попадают (`.gitignore`).
+
 ## Структура
 
 ```
@@ -95,6 +113,8 @@ src/edtable/
     exchange.py        биржа обменов поверх готового расписания
     validation.py      проверка готового расписания по ограничениям
     exceptions.py      ошибки библиотеки
+  storage/             хранение расписаний в SQLite (ScheduleStore): сохранить версию,
+                       загрузить целиком или только по классу / учителю / аудитории
   llm/                 разбор пожеланий: rules.py — регулярки, lmstudio.py — локальная модель
   scenario.py          загрузка тестового сценария из JSON
   cli.py               консольный прогон всего конвейера (python -m edtable)
