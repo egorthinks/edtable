@@ -32,6 +32,7 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
             Teacher: self.Teacher_edit,
             Student: self.Student_edit,
             Classroom: self.Classroom_edit,
+            Subject: self.Subject_edit,
             None: self.NotSelected
         }
 
@@ -39,6 +40,7 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
             Teacher: "person.svg",
             Student: "person.svg",
             Classroom: "classroom.svg",
+            Subject: "subject.svg"
         }
 
         self.ICONS = {
@@ -75,6 +77,13 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
         self.SchoolTree.customContextMenuRequested.connect(self.show_tree_menu)
         self.SchoolTree.currentItemChanged.connect(self.on_tree_selection_changed)
 
+        self.subjects_button_student.clicked.connect(
+            lambda checked=False: self.choose_subjects(self.Student_subjects_display)
+        )
+        self.teacher_choose_subjects.clicked.connect(
+            lambda checked=False: self.choose_subjects(self.teacher_subjects_display)
+        )
+
     def add_object(self, obj, parent_item=None):
         item = QtWidgets.QTreeWidgetItem()
         item.setText(0, obj.display_name())
@@ -103,23 +112,24 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
         parent_item = None
         if item is not None and isinstance(item.data(0, QtCore.Qt.UserRole), Folder):
             parent_item = item
+        parent_obj = parent_item.data(0, QtCore.Qt.UserRole) if parent_item else None
 
         menu = QtWidgets.QMenu()
-        act_folder = menu.addAction("Создать папку")
-        act_room = menu.addAction("Создать кабинет")
-        act_student = menu.addAction("Добавить ученика")
-        act_teacher = menu.addAction("Добавить учителя")
+        actions = {}
+
+
+        if isinstance(parent_obj, Subject_folder):
+            actions[menu.addAction("Добавить предмет")] = lambda: Subject("Новый предмет")
+        else:
+            actions[menu.addAction("Создать папку")] = lambda: Folder("Новая папка")
+            actions[menu.addAction("Создать папку предметов")] = lambda: Subject_folder("Новая папка предметов")
+            actions[menu.addAction("Создать кабинет")] = lambda: Classroom("Новый кабинет")
+            actions[menu.addAction("Добавить ученика")] = lambda: Student("Новый ученик")
+            actions[menu.addAction("Добавить учителя")] = lambda: Teacher("Новый учитель")
 
         chosen = menu.exec_(self.SchoolTree.viewport().mapToGlobal(pos))
-
-        if chosen == act_folder:
-            self.add_object(Folder("Новая папка"), parent_item)
-        elif chosen == act_room:
-            self.add_object(Classroom("Новый кабинет"), parent_item)
-        elif chosen == act_student:
-            self.add_object(Student("Новый ученик"), parent_item)
-        elif chosen == act_teacher:
-            self.add_object(Teacher("Новый учитель"), parent_item)    
+        if chosen in actions:
+            self.add_object(actions[chosen](), parent_item)
 
     def on_tree_selection_changed(self, current, previous):
         if current is None:
@@ -151,12 +161,124 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
                 TableState[-1].append(self.SetTimeTable.item(row, column).data(QtCore.Qt.UserRole))
         return TableState
 
+    def can_contain(parent_obj, child_obj) -> bool:
+        if isinstance(parent_obj, Subject_folder):
+            return isinstance(child_obj, Subject)   # внутрь только предметы
+        return parent_obj is None or isinstance(parent_obj, Folder)
+
+    def choose_subjects(self, line_edit) -> None:
+        tree_item = self.SchoolTree.currentItem()
+        if tree_item is None:
+            return
+        obj = tree_item.data(0, QtCore.Qt.UserRole)
+
+        dialog = Subject_choose_window(
+            self.SchoolTree.invisibleRootItem(), obj.subjects, parent=self
+        )
+        if dialog.exec_() == QtWidgets.QDialog.Accepted:
+            obj.subjects = dialog.get_selected()
+            self.update_subjects_field(obj, line_edit)
+
+    def subject_names(self) -> dict:
+        names = {}
+        it = QtWidgets.QTreeWidgetItemIterator(self.SchoolTree)
+        while it.value():
+            obj = it.value().data(0, QtCore.Qt.UserRole)
+            if isinstance(obj, Subject):
+                names[obj.id] = obj.display_name()
+            it += 1
+        return names
+
+    def update_subjects_field(self, obj, line_edit) -> None:
+        names = self.subject_names()
+        shown = [names[i] for i in obj.subjects if i in names]
+        line_edit.setText(", ".join(shown))
+
+class Subject_choose_window(QtWidgets.QDialog):
+    def __init__(self, source_root, selected_ids=None, parent=None) -> None:
+        super().__init__(parent)
+        uic.loadUi("subject_choose_window.ui", self)
+        self.setWindowIcon(QtGui.QIcon(os.path.join(ICONS_DIR, "app.svg")))
+        self.selected_ids = set(selected_ids or [])
+
+        self.fill_tree(source_root)
+        self.treeSubjects.expandAll()
+
+    def fill_tree(self, source_root) -> None:
+        """Обходит верхний уровень основного дерева и копирует нужное."""
+        target_root = self.treeSubjects.invisibleRootItem()
+        for i in range(source_root.childCount()):
+            self.copy_node(source_root.child(i), target_root)
+
+    def copy_node(self, src_item, dst_parent) -> bool:
+        """Копирует узел src_item в dst_parent, если в нём есть предметы.
+
+        Возвращает True, если узел (или что-то внутри него) попал в диалог.
+        """
+        obj = src_item.data(0, QtCore.Qt.UserRole)
+
+        # Предмет: узел с галочкой
+        if isinstance(obj, Subject):
+            item = QtWidgets.QTreeWidgetItem()
+            item.setText(0, obj.display_name())
+            item.setFlags(QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsUserCheckable)
+            state = QtCore.Qt.Checked if obj.id in self.selected_ids else QtCore.Qt.Unchecked
+            item.setCheckState(0, state)
+            item.setData(0, QtCore.Qt.UserRole, obj.id)   # храним id, а не объект
+            dst_parent.addChild(item)
+            return True
+
+        # Папка или папка предметов (SubjectFolder наследуется от Folder)
+        if isinstance(obj, Folder):
+            item = QtWidgets.QTreeWidgetItem()
+            found = False
+            for i in range(src_item.childCount()):
+                if self.copy_node(src_item.child(i), item):
+                    found = True
+
+            if found:                            # пустые папки не показываем
+                item.setText(0, obj.display_name())
+                item.setIcon(0, self.style().standardIcon(QtWidgets.QStyle.SP_DirIcon))
+                item.setFlags(
+                    QtCore.Qt.ItemIsEnabled
+                    | QtCore.Qt.ItemIsUserCheckable
+                    | QtCore.Qt.ItemIsAutoTristate
+                )
+                item.setCheckState(0, self.folder_state(item))
+                dst_parent.addChild(item)
+            return found
+
+        # Кабинеты, учителя, ученики и всё прочее пропускаем
+        return False
+
+    def folder_state(self, folder_item):
+        states = [folder_item.child(i).checkState(0) for i in range(folder_item.childCount())]
+        if all(s == QtCore.Qt.Checked for s in states):
+            return QtCore.Qt.Checked
+        if all(s == QtCore.Qt.Unchecked for s in states):
+            return QtCore.Qt.Unchecked
+        return QtCore.Qt.PartiallyChecked
+
+    def get_selected(self) -> list:
+        """Возвращает список id отмеченных предметов."""
+        ids = []
+        it = QtWidgets.QTreeWidgetItemIterator(self.treeSubjects)
+        while it.value():
+            item = it.value()
+            subject_id = item.data(0, QtCore.Qt.UserRole)
+            if subject_id is not None and item.checkState(0) == QtCore.Qt.Checked:
+                ids.append(subject_id)
+            it += 1
+        return ids
+
 if __name__ == "__main__":
     app = QtWidgets.QApplication(sys.argv)
     main_window = ObjectEditorWindow()
     folder = main_window.add_object(Folder("Тестовая папка"))
+    sub_folder = main_window.add_object(Subject_folder("Тестовый список предметов"), folder)
     main_window.add_object(Student("Тестовый ученик"), folder)
     main_window.add_object(Teacher("Тестовый учитель"), folder)
     main_window.add_object(Classroom("Тестовый кабинет"), folder)
+    main_window.add_object(Subject("Тестовый предмет"), sub_folder)
     main_window.show()
     sys.exit(app.exec_())

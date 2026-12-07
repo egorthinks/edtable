@@ -510,7 +510,7 @@
         </sizepolicy>
        </property>
        <property name="currentIndex">
-        <number>1</number>
+        <number>0</number>
        </property>
        <widget class="QWidget" name="Student_edit">
         <layout class="QVBoxLayout" name="verticalLayout_6">
@@ -597,7 +597,7 @@
               </widget>
              </item>
              <item>
-              <widget class="QLineEdit" name="lineEdit_3">
+              <widget class="QLineEdit" name="Student_subjects_display">
                <property name="readOnly">
                 <bool>true</bool>
                </property>
@@ -607,7 +607,7 @@
               </widget>
              </item>
              <item>
-              <widget class="QToolButton" name="subkects_button_student">
+              <widget class="QToolButton" name="subjects_button_student">
                <property name="text">
                 <string>Выбрать предметы</string>
                </property>
@@ -1236,6 +1236,21 @@
          </property>
          <property name="text">
           <string>FolderSettings</string>
+         </property>
+        </widget>
+       </widget>
+       <widget class="QWidget" name="Subject_edit">
+        <widget class="QLabel" name="label_15">
+         <property name="geometry">
+          <rect>
+           <x>360</x>
+           <y>330</y>
+           <width>181</width>
+           <height>51</height>
+          </rect>
+         </property>
+         <property name="text">
+          <string>SubjectSettings</string>
          </property>
         </widget>
        </widget>
