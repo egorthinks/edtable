@@ -20,6 +20,16 @@ Table_states = {
 
 ICONS_DIR = os.path.join(os.path.dirname(__file__), "icons")
 
+# Переписываем алгоритм сортировки объектов в дереве
+class TreeItem(QtWidgets.QTreeWidgetItem):
+    def __lt__(self, other) -> bool:
+        mine = isinstance(self.data(0, QtCore.Qt.UserRole), Folder)
+        theirs = isinstance(other.data(0, QtCore.Qt.UserRole), Folder)
+
+        if mine != theirs:          # один из узлов папка, другой нет
+            return mine             # папка идёт раньше
+        return self.text(0).lower() < other.text(0).lower()
+
 class ObjectEditorWindow(QtWidgets.QMainWindow):
 
     def __init__(self) -> None:
@@ -40,7 +50,8 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
             Teacher: "person.svg",
             Student: "person.svg",
             Classroom: "classroom.svg",
-            Subject: "subject.svg"
+            Subject: "subject.svg",
+            Subject_folder: "subjects_folder.svg"
         }
 
         self.ICONS = {
@@ -76,6 +87,7 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
         self.FileEditor.setCurrentWidget(self.NotSelected)
         self.SchoolTree.customContextMenuRequested.connect(self.show_tree_menu)
         self.SchoolTree.currentItemChanged.connect(self.on_tree_selection_changed)
+        self.SchoolTree.sortByColumn(0, QtCore.Qt.AscendingOrder)
 
         self.subjects_button_student.clicked.connect(
             lambda checked=False: self.choose_subjects(self.Student_subjects_display)
@@ -83,30 +95,15 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
         self.teacher_choose_subjects.clicked.connect(
             lambda checked=False: self.choose_subjects(self.teacher_subjects_display)
         )
+        self.classroom_subjects_button.clicked.connect(
+            lambda checked=False: self.choose_subjects(self.ClassroomSubjectsDisplay)
+        )
+        self.classroom_subjects_button.clicked.connect(
+            lambda checked=False: self.choose_subjects(self.ClassroomSubjectsDisplay)
+        )
 
-    def add_object(self, obj, parent_item=None):
-        item = QtWidgets.QTreeWidgetItem()
-        item.setText(0, obj.display_name())
-        item.setData(0, QtCore.Qt.UserRole, obj)
-
-        if isinstance(obj, Folder):
-            icon = self.style().standardIcon(QtWidgets.QStyle.SP_DirIcon)
-        else:
-            icon = self.ICONS.get(type(obj), QtGui.QIcon())
-            item.setFlags(item.flags() & ~QtCore.Qt.ItemIsDropEnabled)
-        item.setIcon(0, icon)
-
-        if isinstance(obj, (Folder, Classroom)):
-            item.setFlags(item.flags() | QtCore.Qt.ItemIsEditable)
-
-        if parent_item is None:
-            self.SchoolTree.addTopLevelItem(item)
-        else:
-            parent_item.addChild(item)
-            parent_item.setExpanded(True)
-        return item
-
-    def show_tree_menu(self, pos):
+    def show_tree_menu(self, pos) -> None:
+        """Всё что связано с функционалом дерева левой панели"""
         item = self.SchoolTree.itemAt(pos)
 
         parent_item = None
@@ -119,19 +116,45 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
 
 
         if isinstance(parent_obj, Subject_folder):
-            actions[menu.addAction("Добавить предмет")] = lambda: Subject("Новый предмет")
+            actions[menu.addAction("Добавить предмет")] = lambda: self.add_object(Subject("Новый предмет"), parent_item)
+            actions[menu.addAction("Добавить несколько предметов")] = lambda: self.create_multiple(Subject, parent_item)
         else:
-            actions[menu.addAction("Создать папку")] = lambda: Folder("Новая папка")
-            actions[menu.addAction("Создать папку предметов")] = lambda: Subject_folder("Новая папка предметов")
-            actions[menu.addAction("Создать кабинет")] = lambda: Classroom("Новый кабинет")
-            actions[menu.addAction("Добавить ученика")] = lambda: Student("Новый ученик")
-            actions[menu.addAction("Добавить учителя")] = lambda: Teacher("Новый учитель")
+            actions[menu.addAction("Создать папку")] = lambda: self.add_object(Folder("Новая папка"), parent_item)
+            actions[menu.addAction("Создать папку предметов")] = lambda: self.add_object(Subject_folder("Новая предметная папка"), parent_item)
+            actions[menu.addAction("Создать кабинет")] = lambda: self.add_object(Classroom("Новый кабинет"), parent_item)
+            actions[menu.addAction("Добавить ученика")] = lambda: self.add_object(Student("Новый ученик"), parent_item)
+            actions[menu.addAction("Добавить несколько учеников")] = lambda: self.create_multiple(Student, parent_item)
+            actions[menu.addAction("Добавить учителя")] = lambda: self.add_object(Teacher("Новый учитель"), parent_item)
+            actions[menu.addAction("Добавить несколько учителей")] = lambda: self.create_multiple(Teacher, parent_item)
 
         chosen = menu.exec_(self.SchoolTree.viewport().mapToGlobal(pos))
         if chosen in actions:
-            self.add_object(actions[chosen](), parent_item)
+            actions[chosen]()
 
+    def add_object(self, obj, parent_item=None):
+        """"Функция добавляет объект или к корень или к родителю и возвращает добавленный объект"""
+        item = QtWidgets.QTreeWidgetItem()
+        item.setText(0, obj.display_name())
+        item.setData(0, QtCore.Qt.UserRole, obj)
+
+        if type(obj) is Folder:
+            icon = self.style().standardIcon(QtWidgets.QStyle.SP_DirIcon)
+        else:
+            icon = self.ICONS.get(type(obj), QtGui.QIcon())
+            item.setFlags(item.flags() & ~QtCore.Qt.ItemIsDropEnabled)
+        item.setIcon(0, icon)
+        item.setFlags(item.flags() | QtCore.Qt.ItemIsEditable)
+
+        if parent_item is None:
+            self.SchoolTree.addTopLevelItem(item)
+        else:
+            parent_item.addChild(item)
+            parent_item.setExpanded(True)
+        return item
+    
     def on_tree_selection_changed(self, current, previous):
+        """Получает на вход текущую и предыдущую страницы, после чего переключает редактор на 
+        страницу для текущего объекта"""
         if current is None:
             self.FileEditor.setCurrentWidget(self.EDITOR_PAGES[None])
             return
@@ -141,32 +164,52 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
         self.FileEditor.setCurrentWidget(page)
 
     def on_cell_clicked(self, row, column) -> None:
+        """Получает строку и колонку после чего меняет цвет ячейки таблицы на один цвет вперёд"""
         table = self.sender()
         item = table.item(row, column)
         state = item.data(QtCore.Qt.UserRole)
         self.apply_state(item, (state + 1) % 3)
 
     def apply_state(self, item, state) -> None:
+        """Получает на вход ячейку и устанавливает цвет и текст её в соответствии
+        с текущими данными в ней"""
         text, color = Table_states[state]
         item.setData(QtCore.Qt.UserRole, state)
         item.setText(text)
         item.setBackground(QtGui.QColor(color))
         item.setTextAlignment(QtCore.Qt.AlignCenter)
 
-    def GetTableState(self) -> list:
+    def GetTableState(self, table) -> list:
+        """Получает на вход таблицу и возвращает матрицу её значений"""
         TableState = []
-        for row in range(self.SetTimeTable.rowCount()):
+        for row in range(table.rowCount()):
             TableState.append([])
-            for column in range(self.SetTimeTable.columnCount()):
-                TableState[-1].append(self.SetTimeTable.item(row, column).data(QtCore.Qt.UserRole))
+            for column in range(table.columnCount()):
+                TableState[-1].append(table.item(row, column).data(QtCore.Qt.UserRole))
         return TableState
 
     def can_contain(parent_obj, child_obj) -> bool:
+        """Проверяет можно ли положить первый объект во второй"""
         if isinstance(parent_obj, Subject_folder):
             return isinstance(child_obj, Subject)   # внутрь только предметы
         return parent_obj is None or isinstance(parent_obj, Folder)
 
+    def create_multiple(self, obj_type, parent_item) -> None:
+        dialog = AmountWindow(obj_type)
+        if dialog.exec_() == QtWidgets.QDialog.Accepted:
+            amount = dialog.objects_amount.value()
+            names = {
+                Student: "Ученик",
+                Teacher: "Учитель",
+                Subject: "Предмет"
+                }
+            for i in range(1, amount + 1):
+                self.add_object(obj_type(f"{names[obj_type]} {i}"), parent_item)
+
+
     def choose_subjects(self, line_edit) -> None:
+        """Для предметных кнопок. Получает на вход куда выводить результат,
+        после чего запускает окно выбора предметов"""
         tree_item = self.SchoolTree.currentItem()
         if tree_item is None:
             return
@@ -180,6 +223,7 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
             self.update_subjects_field(obj, line_edit)
 
     def subject_names(self) -> dict:
+        """Проходит по дереву и возвращает словарь из всех предметов и их айди"""
         names = {}
         it = QtWidgets.QTreeWidgetItemIterator(self.SchoolTree)
         while it.value():
@@ -190,6 +234,7 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
         return names
 
     def update_subjects_field(self, obj, line_edit) -> None:
+        """Получает список выбранных предметов и заносит его в строку для отображения"""
         names = self.subject_names()
         shown = [names[i] for i in obj.subjects if i in names]
         line_edit.setText(", ".join(shown))
@@ -270,6 +315,19 @@ class Subject_choose_window(QtWidgets.QDialog):
                 ids.append(subject_id)
             it += 1
         return ids
+
+class AmountWindow(QtWidgets.QDialog):
+    def __init__(self, obj_type) -> None:
+            super().__init__()
+            uic.loadUi("amount_window.ui", self)
+            types = {
+                Student: "новых учеников",
+                Teacher: "новых учителей",
+                Subject: "новых предметов", 
+            }
+
+            self.setWindowIcon(QtGui.QIcon(os.path.join(ICONS_DIR, "app.svg")))
+            self.copy_object.setText(f"Создать несколько {types[obj_type]}")
 
 if __name__ == "__main__":
     app = QtWidgets.QApplication(sys.argv)
