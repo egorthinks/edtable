@@ -2,6 +2,7 @@ import uuid
 from typing import TypeVar
 
 class TreeObject():
+    """Базовый объект хранящий id: str и tags: list"""
     def __init__(self) -> None:
         self.id: str = str(uuid.uuid4())
         self.tags: list = []
@@ -58,6 +59,16 @@ class Subject(TreeObject):
 
     def display_name(self) -> str:
         return self.name  
+
+class StudentClass(TreeObject):
+    def __init__(self, name: str):
+        super().__init__()
+        self.name: str = name
+        self.student_list: list = []
+
+    def display_name(self) -> str:
+        return self.name
+
 
 class Subject_folder(Folder):
     pass
