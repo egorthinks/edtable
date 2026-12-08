@@ -465,9 +465,12 @@
       <widget class="QWidget" name="verticalLayoutWidget">
        <layout class="QVBoxLayout" name="verticalLayout">
         <item>
-         <widget class="QLineEdit" name="TreeSearchbar">
+         <widget class="QLineEdit" name="TreeSearchBar">
           <property name="placeholderText">
            <string>Поиск по названию/тегам</string>
+          </property>
+          <property name="clearButtonEnabled">
+           <bool>true</bool>
           </property>
          </widget>
         </item>
@@ -716,8 +719,8 @@
              <rect>
               <x>0</x>
               <y>0</y>
-              <width>862</width>
-              <height>712</height>
+              <width>265</width>
+              <height>431</height>
              </rect>
             </property>
             <layout class="QVBoxLayout" name="verticalLayout_7">

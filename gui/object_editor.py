@@ -84,6 +84,7 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
         self.SetTimeTable_teach.cellClicked.connect(self.on_cell_clicked)
 
         # Дерево объектов
+        self.TreeSearchBar.textChanged.connect(lambda text: self.apply_filter(self.SchoolTree, text))
         self.FileEditor.setCurrentWidget(self.NotSelected)
         self.SchoolTree.customContextMenuRequested.connect(self.show_tree_menu)
         self.SchoolTree.currentItemChanged.connect(self.on_tree_selection_changed)
@@ -116,22 +117,22 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
 
 
         if isinstance(parent_obj, Subject_folder):
-            actions[menu.addAction("Добавить предмет")] = lambda: self.add_object(Subject("Новый предмет"), parent_item)
+            actions[menu.addAction("Добавить предмет")] = lambda: self.add_object(Subject("Новый предмет"), self.SchoolTree, self.TreeSearchBar, parent_item)
             actions[menu.addAction("Добавить несколько предметов")] = lambda: self.create_multiple(Subject, parent_item)
         else:
-            actions[menu.addAction("Создать папку")] = lambda: self.add_object(Folder("Новая папка"), parent_item)
-            actions[menu.addAction("Создать папку предметов")] = lambda: self.add_object(Subject_folder("Новая предметная папка"), parent_item)
-            actions[menu.addAction("Создать кабинет")] = lambda: self.add_object(Classroom("Новый кабинет"), parent_item)
-            actions[menu.addAction("Добавить ученика")] = lambda: self.add_object(Student("Новый ученик"), parent_item)
-            actions[menu.addAction("Добавить несколько учеников")] = lambda: self.create_multiple(Student, parent_item)
-            actions[menu.addAction("Добавить учителя")] = lambda: self.add_object(Teacher("Новый учитель"), parent_item)
-            actions[menu.addAction("Добавить несколько учителей")] = lambda: self.create_multiple(Teacher, parent_item)
+            actions[menu.addAction("Создать папку")] = lambda: self.add_object(Folder("Новая папка"), self.SchoolTree, self.TreeSearchBar, parent_item)
+            actions[menu.addAction("Создать папку предметов")] = lambda: self.add_object(Subject_folder("Новая предметная папка"), self.SchoolTree, self.TreeSearchBar, parent_item)
+            actions[menu.addAction("Создать кабинет")] = lambda: self.add_object(Classroom("Новый кабинет"), self.SchoolTree, self.TreeSearchBar, parent_item)
+            actions[menu.addAction("Добавить ученика")] = lambda: self.add_object(Student("Новый ученик"), self.SchoolTree, self.TreeSearchBar, parent_item)
+            actions[menu.addAction("Добавить несколько учеников")] = lambda: self.create_multiple(Student, self.SchoolTree, self.TreeSearchBar, parent_item)
+            actions[menu.addAction("Добавить учителя")] = lambda: self.add_object(Teacher("Новый учитель"), self.SchoolTree, self.TreeSearchBar, parent_item)
+            actions[menu.addAction("Добавить несколько учителей")] = lambda: self.create_multiple(Teacher, self.SchoolTree, self.TreeSearchBar, parent_item)
 
         chosen = menu.exec_(self.SchoolTree.viewport().mapToGlobal(pos))
         if chosen in actions:
             actions[chosen]()
 
-    def add_object(self, obj, parent_item=None):
+    def add_object(self, obj, tree, searchbar, parent_item=None):
         """"Функция добавляет объект или к корень или к родителю и возвращает добавленный объект"""
         item = QtWidgets.QTreeWidgetItem()
         item.setText(0, obj.display_name())
@@ -146,15 +147,18 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
         item.setFlags(item.flags() | QtCore.Qt.ItemIsEditable)
 
         if parent_item is None:
-            self.SchoolTree.addTopLevelItem(item)
+            tree.addTopLevelItem(item)
         else:
             parent_item.addChild(item)
             parent_item.setExpanded(True)
+        
+        self.apply_filter(tree, searchbar.text())
         return item
     
     def on_tree_selection_changed(self, current, previous):
         """Получает на вход текущую и предыдущую страницы, после чего переключает редактор на 
         страницу для текущего объекта"""
+        print(previous)
         if current is None:
             self.FileEditor.setCurrentWidget(self.EDITOR_PAGES[None])
             return
@@ -204,8 +208,39 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
                 Subject: "Предмет"
                 }
             for i in range(1, amount + 1):
-                self.add_object(obj_type(f"{names[obj_type]} {i}"), parent_item)
+                self.add_object(obj_type(f"{names[obj_type]} {i}"), self.SchoolTree, self.TreeSearchBar, parent_item)
 
+    def matches(self, obj, words) -> bool:
+        """Получает объект и слова на вхождение которых проверяем
+        True - если хотя бы одно слово входит в имя или теги объекта"""
+        haystack = [obj.display_name().lower()]
+        haystack += [t.lower() for t in obj.tags]
+        return all(any(w in h for h in haystack) for w in words)
+
+    def filter_item(self, item, words, force=False) -> bool:
+        """Получает объект и слова для поиска
+        Рекурсивно идёт по детям
+        Если у детей есть совпадения а у объекта нет то раскрывает его и показывает"""
+        obj = item.data(0, QtCore.Qt.UserRole)
+        own = force or self.matches(obj, words)
+
+        child_match = False
+        for i in range(item.childCount()):
+            if self.filter_item(item.child(i), words, force=own):
+                child_match = True
+
+        visible = own or child_match
+        item.setHidden(not visible)
+        if child_match and not own:
+            item.setExpanded(True)
+        return visible
+
+    def apply_filter(self, obj, text: str) -> None:
+        """Получем на вход дерево и слова для поиска в формате строки
+        фильтруем все объекты лежащие в корне дерева"""
+        words = text.lower().split()
+        for i in range(obj.topLevelItemCount()):
+            self.filter_item(obj.topLevelItem(i), words)
 
     def choose_subjects(self, line_edit) -> None:
         """Для предметных кнопок. Получает на вход куда выводить результат,
@@ -332,11 +367,11 @@ class AmountWindow(QtWidgets.QDialog):
 if __name__ == "__main__":
     app = QtWidgets.QApplication(sys.argv)
     main_window = ObjectEditorWindow()
-    folder = main_window.add_object(Folder("Тестовая папка"))
-    sub_folder = main_window.add_object(Subject_folder("Тестовый список предметов"), folder)
-    main_window.add_object(Student("Тестовый ученик"), folder)
-    main_window.add_object(Teacher("Тестовый учитель"), folder)
-    main_window.add_object(Classroom("Тестовый кабинет"), folder)
-    main_window.add_object(Subject("Тестовый предмет"), sub_folder)
+    folder = main_window.add_object(Folder("Тестовая папка"), main_window.SchoolTree, main_window.TreeSearchBar)
+    sub_folder = main_window.add_object(Subject_folder("Тестовый список предметов"), main_window.SchoolTree, main_window.TreeSearchBar, folder)
+    main_window.add_object(Student("Тестовый ученик"), main_window.SchoolTree, main_window.TreeSearchBar, folder)
+    main_window.add_object(Teacher("Тестовый учитель"), main_window.SchoolTree, main_window.TreeSearchBar, folder)
+    main_window.add_object(Classroom("Тестовый кабинет"), main_window.SchoolTree, main_window.TreeSearchBar, folder)
+    main_window.add_object(Subject("Тестовый предмет"), main_window.SchoolTree, main_window.TreeSearchBar, sub_folder)
     main_window.show()
     sys.exit(app.exec_())
