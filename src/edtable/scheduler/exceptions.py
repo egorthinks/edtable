@@ -8,3 +8,7 @@ class InvalidProblemError(SchedulerError):
 
 class NoSolutionError(SchedulerError):
     """Алгоритм не смог составить расписание, удовлетворяющее жёстким ограничениям."""
+
+    def __init__(self, message, *, status="INFEASIBLE"):
+        super().__init__(message)
+        self.status = status

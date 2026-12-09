@@ -8,7 +8,8 @@ import argparse
 import shlex
 import sys
 
-from edtable.llm import LMStudioParser, RuleParser, WishParserError, parse_wishes
+from edtable.llm import LMStudioParser, RuleParser
+from edtable.pipeline import prepare, solve_week
 from edtable.scenario import Scenario, load_scenario, parse_slot
 from edtable.scheduler import (
     BUDGET,
@@ -20,8 +21,6 @@ from edtable.scheduler import (
     NoSolutionError,
     Schedule,
     SchedulingProblem,
-    run_auction,
-    screen,
     settle,
     validate,
 )
@@ -97,30 +96,24 @@ def show_deal(problem: SchedulingProblem, deal: Deal, before: Schedule) -> None:
 
 
 def build_bids(scenario: Scenario, parser) -> SchedulingProblem:
-    problem = scenario.problem
-    try:
-        offers = parse_wishes(parser, scenario.wishes, problem)
-    except WishParserError as e:
-        print(f"! {parser.name}: {e}\n! Разбираю пожелания правилами.")
-        parser = RuleParser()
-        offers = parse_wishes(parser, scenario.wishes, problem)
-
-    used = getattr(parser, "model", None) or parser.name
+    prepared = prepare(scenario.problem, scenario.wishes, parser)
+    problem = prepared.problem
+    if prepared.fallback_reason:
+        print(f"! {prepared.fallback_reason}\n! Разбираю пожелания правилами.")
+    used = prepared.parser_name
     print(line("="))
     print(f"ПОЖЕЛАНИЯ -> СТАВКИ (разбор: {used}, бюджет {BUDGET} очков у каждого)")
-    offers, refused = screen(offers, problem)
-    bids = run_auction(offers)
     for owner, text in scenario.wishes.items():
         print(f"\n  {problem.owner_name(owner)}: «{text}»")
-        mine = [b for b in bids if b.owner == owner]
+        mine = problem.bids_of(owner)
         for bid in mine:
             print(f"      {bid.points:>3}  {bid.wish.describe()}")
-        for r in refused:
+        for r in prepared.refused:
             if r.owner == owner:
                 print(f"       --  {r.offer.wish.describe()}: невыполнимо, {r.reason}")
         if not mine:
             print("      (ставок нет)")
-    return problem.with_bids(bids)
+    return problem
 
 
 def repl(problem: SchedulingProblem, exchange: Exchange) -> None:
@@ -210,7 +203,7 @@ def main(argv: list[str] | None = None) -> int:
     print(line("="))
     print(f"БАЗОВОЕ РАСПИСАНИЕ (CP-SAT, до {opts.time_limit:.0f} с)")
     try:
-        result = solver.optimize(problem)
+        result, report = solve_week(problem, solver)
     except NoSolutionError as e:
         print(e)
         return 1
@@ -224,7 +217,6 @@ def main(argv: list[str] | None = None) -> int:
         f"  {result.status}, {result.seconds:.1f} с: цель {result.objective:.0f}, "
         f"граница {result.bound:.0f} — {guarantee}"
     )
-    report = validate(result.schedule, problem.constraints)
     print(f"  Жёстких нарушений: {len(report.hard_violations)}, {report.describe_penalty()}")
 
     for group in problem.groups:

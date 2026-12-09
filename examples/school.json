@@ -1,0 +1,563 @@
+{
+  "grid": {
+    "days": [
+      "пн",
+      "вт",
+      "ср",
+      "чт",
+      "пт"
+    ],
+    "periods": 6
+  },
+  "rooms": [
+    {
+      "id": "101",
+      "capacity": 30
+    },
+    {
+      "id": "102",
+      "capacity": 30
+    },
+    {
+      "id": "103",
+      "capacity": 30
+    },
+    {
+      "id": "104",
+      "capacity": 30
+    },
+    {
+      "id": "gym",
+      "name": "Спортзал",
+      "capacity": 60,
+      "features": [
+        "gym"
+      ]
+    },
+    {
+      "id": "lab",
+      "name": "Лаборатория",
+      "capacity": 30,
+      "features": [
+        "lab"
+      ]
+    },
+    {
+      "id": "comp",
+      "name": "Компьютерный",
+      "capacity": 30,
+      "features": [
+        "computers"
+      ]
+    },
+    {
+      "id": "shop",
+      "name": "Мастерская",
+      "capacity": 30,
+      "features": [
+        "workshop"
+      ]
+    }
+  ],
+  "teachers": [
+    {
+      "id": "ivanova",
+      "name": "Иванова А. П."
+    },
+    {
+      "id": "petrov",
+      "name": "Петров И. С."
+    },
+    {
+      "id": "smirnova",
+      "name": "Смирнова Е. В."
+    },
+    {
+      "id": "kuznetsova",
+      "name": "Кузнецова О. Н."
+    },
+    {
+      "id": "popov",
+      "name": "Попов Д. А."
+    },
+    {
+      "id": "sokolova",
+      "name": "Соколова М. И."
+    },
+    {
+      "id": "lebedev",
+      "name": "Лебедев К. Р."
+    },
+    {
+      "id": "kozlov",
+      "name": "Козлов В. Г."
+    },
+    {
+      "id": "novikov",
+      "name": "Новиков С. С."
+    },
+    {
+      "id": "orlova",
+      "name": "Орлова Н. Л."
+    },
+    {
+      "id": "fedorov",
+      "name": "Фёдоров П. Е."
+    }
+  ],
+  "groups": [
+    {
+      "id": "5a",
+      "name": "5А",
+      "size": 26
+    },
+    {
+      "id": "5b",
+      "name": "5Б",
+      "size": 25
+    },
+    {
+      "id": "6a",
+      "name": "6А",
+      "size": 27
+    },
+    {
+      "id": "6b",
+      "name": "6Б",
+      "size": 24
+    }
+  ],
+  "subjects": [
+    {
+      "id": "math",
+      "name": "Математика"
+    },
+    {
+      "id": "rus",
+      "name": "Русский"
+    },
+    {
+      "id": "lit",
+      "name": "Литература"
+    },
+    {
+      "id": "eng",
+      "name": "Английский"
+    },
+    {
+      "id": "hist",
+      "name": "История"
+    },
+    {
+      "id": "geo",
+      "name": "География"
+    },
+    {
+      "id": "bio",
+      "name": "Биология",
+      "room_feature": "lab"
+    },
+    {
+      "id": "inf",
+      "name": "Информатика",
+      "room_feature": "computers"
+    },
+    {
+      "id": "pe",
+      "name": "Физкультура",
+      "room_feature": "gym"
+    },
+    {
+      "id": "music",
+      "name": "Музыка"
+    },
+    {
+      "id": "art",
+      "name": "ИЗО"
+    },
+    {
+      "id": "tech",
+      "name": "Технология",
+      "room_feature": "workshop"
+    },
+    {
+      "id": "obzh",
+      "name": "ОБЖ"
+    }
+  ],
+  "curriculum": [
+    {
+      "group": "5a",
+      "subject": "math",
+      "teacher": "ivanova",
+      "hours": 5
+    },
+    {
+      "group": "5b",
+      "subject": "math",
+      "teacher": "ivanova",
+      "hours": 5
+    },
+    {
+      "group": "6a",
+      "subject": "math",
+      "teacher": "petrov",
+      "hours": 5
+    },
+    {
+      "group": "6b",
+      "subject": "math",
+      "teacher": "petrov",
+      "hours": 5
+    },
+    {
+      "group": "5a",
+      "subject": "rus",
+      "teacher": "smirnova",
+      "hours": 4
+    },
+    {
+      "group": "5b",
+      "subject": "rus",
+      "teacher": "smirnova",
+      "hours": 4
+    },
+    {
+      "group": "5a",
+      "subject": "lit",
+      "teacher": "smirnova",
+      "hours": 2
+    },
+    {
+      "group": "5b",
+      "subject": "lit",
+      "teacher": "smirnova",
+      "hours": 2
+    },
+    {
+      "group": "6a",
+      "subject": "rus",
+      "teacher": "kuznetsova",
+      "hours": 4
+    },
+    {
+      "group": "6b",
+      "subject": "rus",
+      "teacher": "kuznetsova",
+      "hours": 4
+    },
+    {
+      "group": "6a",
+      "subject": "lit",
+      "teacher": "kuznetsova",
+      "hours": 2
+    },
+    {
+      "group": "6b",
+      "subject": "lit",
+      "teacher": "kuznetsova",
+      "hours": 2
+    },
+    {
+      "group": "5a",
+      "subject": "eng",
+      "teacher": "popov",
+      "hours": 3
+    },
+    {
+      "group": "5b",
+      "subject": "eng",
+      "teacher": "popov",
+      "hours": 3
+    },
+    {
+      "group": "6a",
+      "subject": "eng",
+      "teacher": "popov",
+      "hours": 3
+    },
+    {
+      "group": "6b",
+      "subject": "eng",
+      "teacher": "popov",
+      "hours": 3
+    },
+    {
+      "group": "5a",
+      "subject": "hist",
+      "teacher": "sokolova",
+      "hours": 2
+    },
+    {
+      "group": "5b",
+      "subject": "hist",
+      "teacher": "sokolova",
+      "hours": 2
+    },
+    {
+      "group": "6a",
+      "subject": "hist",
+      "teacher": "sokolova",
+      "hours": 2
+    },
+    {
+      "group": "6b",
+      "subject": "hist",
+      "teacher": "sokolova",
+      "hours": 2
+    },
+    {
+      "group": "5a",
+      "subject": "geo",
+      "teacher": "sokolova",
+      "hours": 1
+    },
+    {
+      "group": "5b",
+      "subject": "geo",
+      "teacher": "sokolova",
+      "hours": 1
+    },
+    {
+      "group": "6a",
+      "subject": "geo",
+      "teacher": "sokolova",
+      "hours": 1
+    },
+    {
+      "group": "6b",
+      "subject": "geo",
+      "teacher": "sokolova",
+      "hours": 1
+    },
+    {
+      "group": "5a",
+      "subject": "bio",
+      "teacher": "lebedev",
+      "hours": 2
+    },
+    {
+      "group": "5b",
+      "subject": "bio",
+      "teacher": "lebedev",
+      "hours": 2
+    },
+    {
+      "group": "6a",
+      "subject": "bio",
+      "teacher": "lebedev",
+      "hours": 2
+    },
+    {
+      "group": "6b",
+      "subject": "bio",
+      "teacher": "lebedev",
+      "hours": 2
+    },
+    {
+      "group": "5a",
+      "subject": "inf",
+      "teacher": "kozlov",
+      "hours": 1
+    },
+    {
+      "group": "5b",
+      "subject": "inf",
+      "teacher": "kozlov",
+      "hours": 1
+    },
+    {
+      "group": "6a",
+      "subject": "inf",
+      "teacher": "kozlov",
+      "hours": 1
+    },
+    {
+      "group": "6b",
+      "subject": "inf",
+      "teacher": "kozlov",
+      "hours": 1
+    },
+    {
+      "group": "5a",
+      "subject": "pe",
+      "teacher": "novikov",
+      "hours": 3
+    },
+    {
+      "group": "5b",
+      "subject": "pe",
+      "teacher": "novikov",
+      "hours": 3
+    },
+    {
+      "group": "6a",
+      "subject": "pe",
+      "teacher": "novikov",
+      "hours": 3
+    },
+    {
+      "group": "6b",
+      "subject": "pe",
+      "teacher": "novikov",
+      "hours": 3
+    },
+    {
+      "group": "5a",
+      "subject": "music",
+      "teacher": "orlova",
+      "hours": 1
+    },
+    {
+      "group": "5a",
+      "subject": "art",
+      "teacher": "orlova",
+      "hours": 1
+    },
+    {
+      "group": "5a",
+      "subject": "tech",
+      "teacher": "fedorov",
+      "hours": 2
+    },
+    {
+      "group": "5a",
+      "subject": "obzh",
+      "teacher": "fedorov",
+      "hours": 1
+    },
+    {
+      "group": "5b",
+      "subject": "music",
+      "teacher": "orlova",
+      "hours": 1
+    },
+    {
+      "group": "5b",
+      "subject": "art",
+      "teacher": "orlova",
+      "hours": 1
+    },
+    {
+      "group": "5b",
+      "subject": "tech",
+      "teacher": "fedorov",
+      "hours": 2
+    },
+    {
+      "group": "5b",
+      "subject": "obzh",
+      "teacher": "fedorov",
+      "hours": 1
+    },
+    {
+      "group": "6a",
+      "subject": "music",
+      "teacher": "orlova",
+      "hours": 1
+    },
+    {
+      "group": "6a",
+      "subject": "art",
+      "teacher": "orlova",
+      "hours": 1
+    },
+    {
+      "group": "6a",
+      "subject": "tech",
+      "teacher": "fedorov",
+      "hours": 2
+    },
+    {
+      "group": "6a",
+      "subject": "obzh",
+      "teacher": "fedorov",
+      "hours": 1
+    },
+    {
+      "group": "6b",
+      "subject": "music",
+      "teacher": "orlova",
+      "hours": 1
+    },
+    {
+      "group": "6b",
+      "subject": "art",
+      "teacher": "orlova",
+      "hours": 1
+    },
+    {
+      "group": "6b",
+      "subject": "tech",
+      "teacher": "fedorov",
+      "hours": 2
+    },
+    {
+      "group": "6b",
+      "subject": "obzh",
+      "teacher": "fedorov",
+      "hours": 1
+    }
+  ],
+  "rules": {
+    "group_daily_limit": 6,
+    "teacher_daily_limit": 6,
+    "subject_daily_limit": 2,
+    "group_gap_penalty": 15,
+    "unavailable": [
+      {
+        "who": "kozlov",
+        "slots": [
+          "пн",
+          "вт"
+        ],
+        "reason": "совместитель, работает со среды"
+      }
+    ],
+    "pinned": [
+      {
+        "group": "6a",
+        "subject": "inf",
+        "slot": "ср 3",
+        "room": "comp"
+      }
+    ]
+  },
+  "wishes": {
+    "ivanova": "Очень прошу не ставить мне первые уроки — вожу ребёнка в сад. Желательно без окон.",
+    "petrov": "Хочу свободную пятницу, это важно. Не больше 3 уроков в день.",
+    "smirnova": "Работаю не больше 4 дней в неделю. По средам не могу после 4 урока.",
+    "kuznetsova": "Нужен один свободный день — понедельник или пятница. Без окон.",
+    "popov": "Не ставьте мне уроки после 3 урока, очень нужно — после обеда подработка.",
+    "sokolova": "Во вторник и четверг не ставьте ничего после 3 урока. Хочу, чтобы уроки шли подряд, без окон.",
+    "lebedev": "Не ставьте в понедельник, 30 очков. Свободная среда — 70 очков.",
+    "novikov": "Не раньше второго урока, если получится.",
+    "kozlov": "Работаю не больше двух дней в неделю.",
+    "5a": "В пятницу хотим заканчивать не позже 4 урока.",
+    "5b": "В пятницу хотим заканчивать не позже 4 урока, это очень важно.",
+    "6b": "Не больше 5 уроков в день.",
+    "orlova": "Хочу свободный понедельник и свободную пятницу, работаю в музыкальной школе.",
+    "fedorov": "Только не первые уроки. Без окон, если можно."
+  },
+  "exchange": [
+    {
+      "who": "popov",
+      "group": "5a",
+      "to": "ср 2",
+      "reason": "в среду утром удобнее"
+    },
+    {
+      "who": "novikov",
+      "group": "6a",
+      "to": "пт 1",
+      "reason": "в пятницу днём соревнования"
+    },
+    {
+      "who": "smirnova",
+      "group": "5a",
+      "subject": "lit",
+      "to": "пн 2",
+      "reason": "в понедельник удобнее"
+    }
+  ]
+}
