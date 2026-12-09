@@ -1,0 +1,390 @@
+{
+  "grid": {
+    "days": [
+      "пн",
+      "вт",
+      "ср",
+      "чт",
+      "пт"
+    ],
+    "periods": 6
+  },
+  "rooms": [
+    {
+      "id": "201",
+      "capacity": 30
+    },
+    {
+      "id": "202",
+      "capacity": 30
+    },
+    {
+      "id": "203",
+      "capacity": 30
+    },
+    {
+      "id": "gym",
+      "name": "Спортзал",
+      "capacity": 60,
+      "features": [
+        "gym"
+      ]
+    },
+    {
+      "id": "lab",
+      "name": "Лаборатория",
+      "capacity": 30,
+      "features": [
+        "lab"
+      ]
+    },
+    {
+      "id": "comp",
+      "name": "Компьютерный",
+      "capacity": 30,
+      "features": [
+        "computers"
+      ]
+    }
+  ],
+  "teachers": [
+    {
+      "id": "algebra",
+      "name": "Алгебраева Т. М."
+    },
+    {
+      "id": "russkaya",
+      "name": "Русакова Л. Д."
+    },
+    {
+      "id": "english",
+      "name": "Инглиш Р. О."
+    },
+    {
+      "id": "history",
+      "name": "Историков Б. Ф."
+    },
+    {
+      "id": "physics",
+      "name": "Физикова Н. А."
+    },
+    {
+      "id": "biology",
+      "name": "Биологов Г. Е."
+    },
+    {
+      "id": "sport",
+      "name": "Спортивный А. А."
+    }
+  ],
+  "groups": [
+    {
+      "id": "7a",
+      "name": "7А",
+      "size": 26
+    },
+    {
+      "id": "7b",
+      "name": "7Б",
+      "size": 25
+    },
+    {
+      "id": "7v",
+      "name": "7В",
+      "size": 27
+    }
+  ],
+  "subjects": [
+    {
+      "id": "math",
+      "name": "Математика"
+    },
+    {
+      "id": "rus",
+      "name": "Русский"
+    },
+    {
+      "id": "lit",
+      "name": "Литература"
+    },
+    {
+      "id": "eng",
+      "name": "Английский"
+    },
+    {
+      "id": "hist",
+      "name": "История"
+    },
+    {
+      "id": "geo",
+      "name": "География"
+    },
+    {
+      "id": "phys",
+      "name": "Физика"
+    },
+    {
+      "id": "inf",
+      "name": "Информатика",
+      "room_feature": "computers"
+    },
+    {
+      "id": "bio",
+      "name": "Биология",
+      "room_feature": "lab"
+    },
+    {
+      "id": "music",
+      "name": "Музыка"
+    },
+    {
+      "id": "pe",
+      "name": "Физкультура",
+      "room_feature": "gym"
+    }
+  ],
+  "curriculum": [
+    {
+      "group": "7a",
+      "subject": "math",
+      "teacher": "algebra",
+      "hours": 6
+    },
+    {
+      "group": "7a",
+      "subject": "rus",
+      "teacher": "russkaya",
+      "hours": 5
+    },
+    {
+      "group": "7a",
+      "subject": "lit",
+      "teacher": "russkaya",
+      "hours": 3
+    },
+    {
+      "group": "7a",
+      "subject": "eng",
+      "teacher": "english",
+      "hours": 3
+    },
+    {
+      "group": "7a",
+      "subject": "hist",
+      "teacher": "history",
+      "hours": 2
+    },
+    {
+      "group": "7a",
+      "subject": "geo",
+      "teacher": "history",
+      "hours": 2
+    },
+    {
+      "group": "7a",
+      "subject": "phys",
+      "teacher": "physics",
+      "hours": 2
+    },
+    {
+      "group": "7a",
+      "subject": "inf",
+      "teacher": "physics",
+      "hours": 1
+    },
+    {
+      "group": "7a",
+      "subject": "bio",
+      "teacher": "biology",
+      "hours": 2
+    },
+    {
+      "group": "7a",
+      "subject": "music",
+      "teacher": "biology",
+      "hours": 1
+    },
+    {
+      "group": "7a",
+      "subject": "pe",
+      "teacher": "sport",
+      "hours": 2
+    },
+    {
+      "group": "7b",
+      "subject": "math",
+      "teacher": "algebra",
+      "hours": 6
+    },
+    {
+      "group": "7b",
+      "subject": "rus",
+      "teacher": "russkaya",
+      "hours": 5
+    },
+    {
+      "group": "7b",
+      "subject": "lit",
+      "teacher": "russkaya",
+      "hours": 3
+    },
+    {
+      "group": "7b",
+      "subject": "eng",
+      "teacher": "english",
+      "hours": 3
+    },
+    {
+      "group": "7b",
+      "subject": "hist",
+      "teacher": "history",
+      "hours": 2
+    },
+    {
+      "group": "7b",
+      "subject": "geo",
+      "teacher": "history",
+      "hours": 2
+    },
+    {
+      "group": "7b",
+      "subject": "phys",
+      "teacher": "physics",
+      "hours": 2
+    },
+    {
+      "group": "7b",
+      "subject": "inf",
+      "teacher": "physics",
+      "hours": 1
+    },
+    {
+      "group": "7b",
+      "subject": "bio",
+      "teacher": "biology",
+      "hours": 2
+    },
+    {
+      "group": "7b",
+      "subject": "music",
+      "teacher": "biology",
+      "hours": 1
+    },
+    {
+      "group": "7b",
+      "subject": "pe",
+      "teacher": "sport",
+      "hours": 2
+    },
+    {
+      "group": "7v",
+      "subject": "math",
+      "teacher": "algebra",
+      "hours": 6
+    },
+    {
+      "group": "7v",
+      "subject": "rus",
+      "teacher": "russkaya",
+      "hours": 5
+    },
+    {
+      "group": "7v",
+      "subject": "lit",
+      "teacher": "russkaya",
+      "hours": 3
+    },
+    {
+      "group": "7v",
+      "subject": "eng",
+      "teacher": "english",
+      "hours": 3
+    },
+    {
+      "group": "7v",
+      "subject": "hist",
+      "teacher": "history",
+      "hours": 2
+    },
+    {
+      "group": "7v",
+      "subject": "geo",
+      "teacher": "history",
+      "hours": 2
+    },
+    {
+      "group": "7v",
+      "subject": "phys",
+      "teacher": "physics",
+      "hours": 2
+    },
+    {
+      "group": "7v",
+      "subject": "inf",
+      "teacher": "physics",
+      "hours": 1
+    },
+    {
+      "group": "7v",
+      "subject": "bio",
+      "teacher": "biology",
+      "hours": 2
+    },
+    {
+      "group": "7v",
+      "subject": "music",
+      "teacher": "biology",
+      "hours": 1
+    },
+    {
+      "group": "7v",
+      "subject": "pe",
+      "teacher": "sport",
+      "hours": 2
+    }
+  ],
+  "rules": {
+    "group_daily_limit": 6,
+    "teacher_daily_limit": 6,
+    "subject_daily_limit": 2,
+    "group_gap_penalty": 15
+  },
+  "wishes": {
+    "algebra": "Очень прошу не ставить первые уроки. Хочу свободную пятницу.",
+    "russkaya": "Хочу свободную пятницу, это очень важно. Без окон.",
+    "english": "Не ставьте мне уроки после 3 урока.",
+    "history": "Свободный понедельник. Не ставьте первые уроки, если получится.",
+    "physics": "Хочу свободную пятницу. Работаю не больше трёх дней в неделю.",
+    "biology": "Не ставьте первые уроки. Свободная пятница — 60 очков.",
+    "sport": "Не ставьте после 4 урока. Хочу свободный понедельник.",
+    "7a": "В пятницу хотим заканчивать не позже 5 урока, очень важно.",
+    "7b": "В понедельник начинать со второго урока.",
+    "7v": "В понедельник не позже 5 урока."
+  },
+  "exchange": [
+    {
+      "who": "algebra",
+      "from": "пт",
+      "to": "ср",
+      "reason": "выкупаю свободную пятницу"
+    },
+    {
+      "who": "physics",
+      "from": "пт",
+      "to": "чт",
+      "reason": "тоже хочу пятницу"
+    },
+    {
+      "who": "english",
+      "group": "7a",
+      "to": "пн",
+      "reason": "в понедельник с утра свободен"
+    },
+    {
+      "who": "sport",
+      "group": "7b",
+      "to": "вт 2",
+      "reason": "во вторник зал свободнее"
+    }
+  ]
+}

@@ -103,6 +103,29 @@ class RoomFeatures(UnaryConstraint):
         return f"{a.lesson.subject.name} занимает специальный кабинет {a.room.name}"
 
 
+class RoomAccess(UnaryConstraint):
+    """Доступность кабинета и независимые ограничения из карточек школы."""
+
+    name = "room_access"
+
+    def __init__(self, room_slots, room_subjects, subject_rooms, teacher_rooms):
+        self.room_slots = room_slots
+        self.room_subjects = room_subjects
+        self.subject_rooms = subject_rooms
+        self.teacher_rooms = teacher_rooms
+
+    def allows(self, lesson, slot, room):
+        slots = self.room_slots.get(room.id)
+        subjects = self.room_subjects.get(room.id)
+        rooms = self.subject_rooms.get(lesson.subject.id)
+        return (
+            (not slots or slot in slots)
+            and (not subjects or lesson.subject.id in subjects)
+            and (not rooms or room.id in rooms)
+            and self.teacher_rooms.get(lesson.teacher.id, room.id) == room.id
+        )
+
+
 class Unavailable(UnaryConstraint):
     """Преподаватель или группа не может заниматься в указанные слоты."""
 

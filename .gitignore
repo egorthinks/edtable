@@ -15,6 +15,10 @@ dist/
 *.pem
 
 *.sqlite3
+*.sqlite
+*.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
 *.sqlite3-journal
 *.db
 
@@ -36,5 +40,6 @@ htmlcov/
 .DS_Store
 Thumbs.db
 desktop.ini
+memory/
 .edtable/
 .gitignore

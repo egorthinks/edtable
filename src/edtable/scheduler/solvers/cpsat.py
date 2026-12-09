@@ -190,7 +190,8 @@ class CpSatSolver(Solver):
         if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             raise NoSolutionError(
                 f"За {self.time_limit:.0f} с не нашлось ни одного расписания "
-                f"(статус {solver.status_name(status)}). Попробуйте увеличить время."
+                f"(статус {solver.status_name(status)}).",
+                status=solver.status_name(status),
             )
 
         return SolveResult(
