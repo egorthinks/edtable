@@ -41,3 +41,5 @@ htmlcov/
 Thumbs.db
 desktop.ini
 memory/
+.edtable/
+.gitignore
