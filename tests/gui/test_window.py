@@ -1,7 +1,11 @@
+import os
+import subprocess
+import sys
 import time
+from pathlib import Path
+from textwrap import dedent
 
 import pytest
-
 from gui.tree_classes import Node
 
 SLOT = {"week": 1, "day": 0, "period": 2}
@@ -143,6 +147,29 @@ def test_wish_is_saved_separately(window, tmp_path):
     assert window.project.wishes.get(group.id) == "Без уроков после шестого"
 
 
+def test_saving_teacher_keeps_pending_wish(window, tmp_path, process):
+    open_new(window, tmp_path / "school")
+    teacher = window.project.teachers.create({"first_name": "Анна", "last_name": "Иванова"})
+    window.refresh_tree()
+    window.select_node(Node("teachers", teacher.id))
+    form = window.forms["teachers"]
+    form.first_name.setText("Мария")
+    form.wish.text.setPlainText("Без окон")
+    form.save_button.click()
+    process()
+
+    assert window.project.teachers.get(teacher.id).first_name == "Мария"
+    assert window.project.wishes.get(teacher.id) == ""
+    assert form.wish.text.toPlainText() == "Без окон"
+
+    form.last_name.setText("Петрова")
+    window.dialogs.unsaved_answer = "save"
+    window.select_node(Node("settings"))
+    assert window.FileEditor.currentWidget() is window.forms["settings"]
+    assert window.project.teachers.get(teacher.id).last_name == "Петрова"
+    assert window.project.wishes.get(teacher.id) == "Без окон"
+
+
 def test_empty_project_shows_missing_data(window, tmp_path):
     open_new(window, tmp_path / "school")
 
@@ -173,6 +200,38 @@ def fill_school(project):
         }
     )
     return room, teacher, group
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Порядок загрузки DLL на Windows")
+def test_first_solve_after_gui_startup(tmp_path):
+    from edtable.backend import create_project
+
+    path = tmp_path / "school"
+    with create_project(path) as project:
+        fill_school(project)
+
+    # В процессе pytest солвер уже загружен при сборе тестов. Запускаем новый
+    # интерпретатор с тем же первым импортом, что и при python -m gui.
+    script = dedent("""
+        import sys
+        from gui.__main__ import QtWidgets
+        from edtable.backend import open_project
+
+        app = QtWidgets.QApplication([])
+        with open_project(sys.argv[1]) as project:
+            run_id = project.start_generation()
+        with open_project(sys.argv[1]) as project:
+            run = project.get_run(run_id)
+            assert run.status == "succeeded", run.diagnostics
+    """)
+    root = Path(__file__).resolve().parents[2]
+    subprocess.run(
+        [sys.executable, "-X", "faulthandler", "-c", script, str(path)],
+        cwd=root,
+        env={**os.environ, "PYTHONPATH": str(root / "src"), "QT_QPA_PLATFORM": "offscreen"},
+        timeout=60,
+        check=True,
+    )
 
 
 def wait_run(window, qapp):

@@ -93,14 +93,15 @@ class RefCombo(QtWidgets.QComboBox):
     def set_options(self, options) -> None:
         """options — список пар (id, подпись). Текущий выбор сохраняется, если возможно."""
         current = self.value()
-        self.blockSignals(True)
+        was_blocked = self.blockSignals(True)
         self.clear()
         if self.none_label is not None:
             self.addItem(self.none_label, None)
         for entity_id, label in options:
             self.addItem(label, entity_id)
-        self.blockSignals(False)
-        self.set_value(current)
+        self.blockSignals(was_blocked)
+        if current is not None and self.findData(current) >= 0:
+            self.set_value(current)
 
     def value(self):
         return self.currentData() if self.count() else None

@@ -265,6 +265,10 @@ class WishBox(QtWidgets.QGroupBox):
         self.button.clicked.connect(self.save)
 
     def load(self, owner_id: str | None) -> None:
+        # После сохранения основных полей форма перечитывает карточку. Пожелание
+        # сохраняется отдельным действием и до него должно остаться в редакторе.
+        if self.owner_id == owner_id and self.dirty():
+            return
         self.owner_id = owner_id
         self.status.clear()
         self.loaded = self.main.project.wishes.get(owner_id) if owner_id else ""
