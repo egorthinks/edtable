@@ -89,7 +89,10 @@ def test_export_contents(history, tmp_path, view):
         selected = school.schedules.lessons(run.version_id, **(filters[view] or {"room_id": room}))
     sheets = read_xlsx(book)
     assert len(sheets) == (4 if view == "school" else 2)
+    assert list(sheets)[-1] == "Занятия"
     table = sheets.pop("Занятия")
+    for grid in sheets.values():
+        assert [grid[f"{col}3"] for col in "ABCDEFG"] == "Урок Пн Вт Ср Чт Пт Сб".split()
     assert len(table) == 7 * (1 + len(selected))
     for i, row in enumerate(selected, 2):
         assert [table[f"{c}{i}"] for c in "CDEFG"] == [

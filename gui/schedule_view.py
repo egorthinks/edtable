@@ -6,7 +6,7 @@ from datetime import datetime
 from PyQt5 import QtCore, QtWidgets
 
 from edtable.backend import BackendError
-from gui.tree_classes import DAY_SHORT
+from edtable.schedule_display import DAY_SHORT, cell_text
 from gui.widgets import RefCombo
 
 # Ключ фильтра API, подпись, справочник для выбора владельца.
@@ -21,14 +21,6 @@ OWNER_KINDS = (
 def version_title(version) -> str:
     created = datetime.fromisoformat(version.created_at).astimezone()
     return f"{created:%d.%m.%Y %H:%M} · ревизия данных {version.source_revision}"
-
-
-def cell_text(lesson, key: str) -> str:
-    if key == "teacher_id":
-        return f"{lesson.subject_name}\n{lesson.class_name}\nкаб. {lesson.room_name}"
-    if key == "room_id":
-        return f"{lesson.subject_name}\n{lesson.class_name}\n{lesson.teacher_name}"
-    return f"{lesson.subject_name}\n{lesson.teacher_name}\nкаб. {lesson.room_name}"
 
 
 class SchedulePage(QtWidgets.QWidget):
@@ -180,10 +172,10 @@ class SchedulePage(QtWidgets.QWidget):
         except BackendError as exc:
             self.message.setText(exc.message)
             return
-        key = next(iter(selected))
+        kind = next(iter(selected)).removesuffix("_id")
         cells: dict[tuple[int, int], list[str]] = {}
         for lesson in self.lessons:
-            cells.setdefault((lesson.day, lesson.period), []).append(cell_text(lesson, key))
+            cells.setdefault((lesson.day, lesson.period), []).append(cell_text(lesson, kind))
         for (day, period), texts in cells.items():
             if day < version.days and 1 <= period <= version.periods:
                 item = QtWidgets.QTableWidgetItem("\n—\n".join(texts))

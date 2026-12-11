@@ -7,6 +7,8 @@ from tempfile import NamedTemporaryFile
 import pandas as pd
 from xlsxwriter.exceptions import XlsxWriterException
 
+from edtable.schedule_display import DAY_SHORT, cell_text
+
 from .errors import BackendError, storage_errors
 
 DAYS = ("Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье")
@@ -24,14 +26,6 @@ def _sheet_name(label, used):
             return name
         n += 1
         suffix = f" ({n})"
-
-
-def _cell(row, kind):
-    if kind == "teacher":
-        return f"{row.subject_name}\n{row.class_name}\nкаб. {row.room_name}"
-    if kind == "room":
-        return f"{row.subject_name}\n{row.class_name}\n{row.teacher_name}"
-    return f"{row.subject_name}\n{row.teacher_name}\nкаб. {row.room_name}"
 
 
 def _literal(sheet, row, col, text, cell_format=None):
@@ -62,19 +56,14 @@ def _workbook(path, version, week, rows, owners, whole_school):
         book = writer.book
         header = book.add_format({"bold": True, "bg_color": "#21435B", "font_color": "#FFFFFF"})
         title = book.add_format({"bold": True, "font_size": 14, "font_color": "#21435B"})
-        wrap = book.add_format({"text_wrap": True, "valign": "vcenter"})
-        sheet = book.add_worksheet("Занятия")
-        # XlsxWriter распознаёт {=...} как формулу даже при strings_to_formulas=False.
-        sheet.add_write_handler(str, _literal)
-        data = pd.DataFrame(records, columns=HEADERS)
-        data.to_excel(writer, sheet_name="Занятия", startrow=1, header=False, index=False)
-        sheet.write_row(0, 0, HEADERS, header)
-        sheet.set_row(0, 22)
-        sheet.freeze_panes(1, 0)
-        sheet.autofilter(0, 0, len(rows), len(HEADERS) - 1)
-        room_format = book.add_format({"num_format": "@", "align": "left"})
-        for col, width in enumerate((10, 16, 8, 18, 30, 40, 18)):
-            sheet.set_column(col, col, width, room_format if col == 6 else None)
+        grid_style = {
+            "align": "center",
+            "valign": "vcenter",
+            "border": 1,
+            "border_color": "#CCCCCC",
+        }
+        axis = book.add_format(grid_style)
+        lesson_format = book.add_format({**grid_style, "text_wrap": True})
         by_class = defaultdict(list)
         if whole_school:
             for row in rows:
@@ -87,18 +76,33 @@ def _workbook(path, version, week, rows, owners, whole_school):
             sheet.merge_range(
                 1, 0, 1, version.days, f"Неделя {week}   ·   Версия {version.version_id}"
             )
-            sheet.write_row(2, 0, ("Урок", *DAYS[: version.days]), header)
-            sheet.set_column(0, 0, 9)
-            sheet.set_column(1, version.days, 32, wrap)
+            sheet.write_row(2, 0, ("Урок", *DAY_SHORT[: version.days]), axis)
+            sheet.set_column(0, 0, 6)
+            sheet.set_column(1, version.days, 25)
+            sheet.hide_gridlines(2)
             sheet.freeze_panes(3, 1)
             sheet.set_row(0, 24)
             for period in range(1, version.periods + 1):
-                sheet.write_number(period + 2, 0, period)
-                sheet.set_row(period + 2, 60)
+                sheet.write_number(period + 2, 0, period, axis)
+                for day in range(version.days):
+                    sheet.write_blank(period + 2, day + 1, None, lesson_format)
             for row in by_class[owner_id] if whole_school else rows:
-                _literal(sheet, row.period + 2, row.day + 1, _cell(row, kind), wrap)
+                _literal(sheet, row.period + 2, row.day + 1, cell_text(row, kind), lesson_format)
             sheet.set_landscape()
             sheet.fit_to_pages(1, 1)
+
+        sheet = book.add_worksheet("Занятия")
+        # XlsxWriter распознаёт {=...} как формулу даже при strings_to_formulas=False.
+        sheet.add_write_handler(str, _literal)
+        data = pd.DataFrame(records, columns=HEADERS)
+        data.to_excel(writer, sheet_name="Занятия", startrow=1, header=False, index=False)
+        sheet.write_row(0, 0, HEADERS, header)
+        sheet.set_row(0, 22)
+        sheet.freeze_panes(1, 0)
+        sheet.autofilter(0, 0, len(rows), len(HEADERS) - 1)
+        room_format = book.add_format({"num_format": "@", "align": "left"})
+        for col, width in enumerate((10, 16, 8, 18, 30, 40, 18)):
+            sheet.set_column(col, col, width, room_format if col == 6 else None)
 
 
 def write_schedule(path, version, week, rows, owners, *, whole_school):

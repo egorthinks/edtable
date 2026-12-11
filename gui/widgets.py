@@ -4,7 +4,7 @@ import os
 
 from PyQt5 import QtCore, QtGui, QtWidgets, uic
 
-from gui.tree_classes import DAY_SHORT
+from edtable.schedule_display import DAY_SHORT
 
 GUI_DIR = os.path.dirname(__file__)
 ICONS_DIR = os.path.join(GUI_DIR, "icons")
