@@ -34,7 +34,7 @@ def read_xlsx(path):
             sheet = ET.fromstring(archive.read(f"xl/worksheets/sheet{i}.xml"))
             assert sheet.find(".//" + ns + "pane") is not None
             assert sheet.find(".//" + ns + "f") is None
-            if i == 1:
+            if name == "Занятия":
                 assert sheet.find(ns + "autoFilter") is not None
             values = {}
             for cell in sheet.iter(ns + "c"):

@@ -1,387 +1,809 @@
+"""Главное окно редактора школы.
+
+Окно ничего не хранит само: дерево строится из ``list()`` справочников проекта,
+карточки читают записи по id, все изменения идут через ``edtable.backend``.
+"""
+
 import os
-import sys
-import PyQt5
-from tree_classes import *
+from pathlib import Path
 
-# PyQt5 плохо терпит русские символы в пути, поэтому указываем вручную путь к библиотеке
-pyqt_path = os.path.dirname(PyQt5.__file__)
-plugin_path = os.path.join(pyqt_path, "Qt5", "plugins")
-if not os.path.exists(plugin_path):
-    plugin_path = os.path.join(pyqt_path, "Qt", "plugins")
-os.environ["QT_QPA_PLATFORM_PLUGIN_PATH"] = plugin_path
+from PyQt5 import QtCore, QtGui, QtWidgets, uic
 
-from PyQt5 import QtWidgets, uic, QtCore, QtGui
+from edtable.backend import BackendError, create_project, open_project
+from gui.dialogs import Dialogs
+from gui.forms import FORMS, CardForm
+from gui.run import RunController
+from gui.schedule_view import SchedulePage
+from gui.tree_classes import CATALOGS, FOLDERS, SERVICE, Node, card_name
+from gui.widgets import GUI_DIR, ICONS_DIR
 
-Table_states = {
-    0: ["", "#81ff8f"],
-    1: ["", "#fff570"],
-    2: ["", "#ff6a6a"],
+ADD_LABELS = {
+    "rooms": "Добавить кабинет",
+    "subjects": "Добавить предмет",
+    "teachers": "Добавить учителя",
+    "classes": "Добавить класс",
+    "students": "Добавить ученика",
+    "rules": "Добавить правило",
 }
+# Что можно переименовать прямо в дереве: справочник -> поле API.
+RENAMABLE = {"rooms": "number", "subjects": "name", "classes": "name"}
+KIND_LABELS = {kind: singular for kind, (singular, _) in CATALOGS.items()} | {
+    "curriculum": "нагрузка"
+}
+SOLVER_STATUS = {
+    "OPTIMAL": "доказанный оптимум (OPTIMAL)",
+    "FEASIBLE": "допустимое расписание (FEASIBLE), оптимальность не доказана",
+}
+PARSERS = {"rules": "по правилам", "lmstudio": "LM Studio"}
+FAILED_RUNS = {
+    "invalid_input": (
+        "Исправьте данные",
+        "Расчёт не выполнен: в данных есть ошибки. Выберите сообщение и нажмите "
+        "«Перейти к объекту», чтобы открыть нужную карточку.",
+    ),
+    "infeasible": (
+        "Ограничения несовместимы",
+        "Расписания, которое удовлетворяет всем жёстким правилам, не существует. "
+        "Объяснение бэкенда:",
+    ),
+    "failed": (
+        "Ошибка расчёта",
+        "Расчёт завершился ошибкой выполнения или хранения. Ранее рассчитанные версии "
+        "доступны для просмотра.",
+    ),
+}
+RANK = {"settings": 0, "schedules": 1} | {kind: 10 + i for i, kind in enumerate(FOLDERS)}
+SORT_ROLE = QtCore.Qt.UserRole + 1
 
-ICONS_DIR = os.path.join(os.path.dirname(__file__), "icons")
 
-# Переписываем алгоритм сортировки объектов в дереве
 class TreeItem(QtWidgets.QTreeWidgetItem):
-    def __lt__(self, other) -> bool:
-        mine = isinstance(self.data(0, QtCore.Qt.UserRole), Folder)
-        theirs = isinstance(other.data(0, QtCore.Qt.UserRole), Folder)
+    """Служебные узлы и папки в заданном порядке, записи — по алфавиту."""
 
-        if mine != theirs:          # один из узлов папка, другой нет
-            return mine             # папка идёт раньше
-        return self.text(0).lower() < other.text(0).lower()
+    def __lt__(self, other) -> bool:
+        mine = (self.data(0, SORT_ROLE) or 0, self.text(0).casefold())
+        theirs = (other.data(0, SORT_ROLE) or 0, other.text(0).casefold())
+        return mine < theirs
+
 
 class ObjectEditorWindow(QtWidgets.QMainWindow):
-
     def __init__(self) -> None:
         super().__init__()
-        uic.loadUi("tree.ui", self)
+        uic.loadUi(os.path.join(GUI_DIR, "tree.ui"), self)
         self.setWindowIcon(QtGui.QIcon(os.path.join(ICONS_DIR, "app.svg")))
-
-        self.EDITOR_PAGES = {
-            Folder: self.Group_settings,
-            Teacher: self.Teacher_edit,
-            Student: self.Student_edit,
-            Classroom: self.Classroom_edit,
-            Subject: self.Subject_edit,
-            StudentClass: self.NotSelected, 
-            None: self.NotSelected
-        }
-
-        self.ICONS_FILES = {
-            Teacher: "person.svg",
-            Student: "person.svg",
-            Classroom: "classroom.svg",
-            Subject: "subject.svg",
-            Subject_folder: "subjects_folder.svg",
-            StudentClass: ""
-        }
+        self.dialogs = Dialogs(self)
+        self.project = None
+        self.names: dict[str, str] = {}
+        self.kinds: dict[str, str] = {}
+        self._shown_node: Node | None = None
+        self._building = False
+        self._leaving = False
+        # Смена или закрытие проекта, отложенные до конца расчёта: (новый проект или None,).
+        self._pending: tuple | None = None
+        self._close_window_after = False
+        self._quitting = False
+        self._last_options: dict = {"parser": "rules", "time_limit": 30.0}
 
         self.ICONS = {
-            cls: QtGui.QIcon(os.path.join(ICONS_DIR, name))
-            for cls, name in self.ICONS_FILES.items()
+            "rooms": QtGui.QIcon(os.path.join(ICONS_DIR, "classroom.svg")),
+            "subjects": QtGui.QIcon(os.path.join(ICONS_DIR, "subject.svg")),
+            "teachers": QtGui.QIcon(os.path.join(ICONS_DIR, "person.svg")),
+            "students": QtGui.QIcon(os.path.join(ICONS_DIR, "person.svg")),
+            "classes": self.style().standardIcon(QtWidgets.QStyle.SP_DirIcon),
+            "rules": self.style().standardIcon(QtWidgets.QStyle.SP_FileDialogDetailedView),
+            "settings": self.style().standardIcon(QtWidgets.QStyle.SP_FileDialogInfoView),
+            "schedules": self.style().standardIcon(QtWidgets.QStyle.SP_FileDialogListView),
+            "folder": self.style().standardIcon(QtWidgets.QStyle.SP_DirIcon),
         }
 
-        # Таблица расписания кабинета 
+        self.setup_pages()
+        self.setup_tree()
+        self.setup_actions()
 
-        self.SetTimeTable.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.Stretch)
-        self.SetTimeTable.verticalHeader().setSectionResizeMode(QtWidgets.QHeaderView.Stretch)
-        self.SetTimeTable.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+        self.runner = RunController(self)
+        self.runner.progress.connect(self.on_run_progress)
+        self.runner.finished.connect(self.on_run_finished)
 
-        for row in range(self.SetTimeTable.rowCount()):
-            for column in range(self.SetTimeTable.columnCount()):
-                item = QtWidgets.QTableWidgetItem()
-                self.SetTimeTable.setItem(row, column, item)
-                self.apply_state(item, 0)
+        self.update_actions()
+        self.show_placeholder("Создайте или откройте проект: меню «Проект».")
 
-        self.SetTimeTable.cellClicked.connect(self.on_cell_clicked)
+    # --- сборка окна ---
 
-        self.SetTimeTable_teach.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+    def setup_pages(self) -> None:
+        # Старые страницы из tree.ui были макетом без связи с данными; карточки
+        # теперь строятся в forms.py по полям API.
+        while self.FileEditor.count():
+            page = self.FileEditor.widget(0)
+            self.FileEditor.removeWidget(page)
+            page.deleteLater()
+        self.placeholder = QtWidgets.QLabel()
+        self.placeholder.setAlignment(QtCore.Qt.AlignCenter)
+        self.placeholder.setWordWrap(True)
+        self.FileEditor.addWidget(self.placeholder)
+        self.forms: dict[str, CardForm] = {}
+        for form_class in FORMS:
+            form = form_class(self)
+            form.saved.connect(lambda card, f=form: self.on_form_saved(f, card))
+            self.forms[form.table] = form
+            self.FileEditor.addWidget(form)
+        self.schedule_page = SchedulePage(self)
+        self.FileEditor.addWidget(self.schedule_page)
 
-        for row in range(self.SetTimeTable_teach.rowCount()):
-            for column in range(self.SetTimeTable_teach.columnCount()):
-                item = QtWidgets.QTableWidgetItem()
-                self.SetTimeTable_teach.setItem(row, column, item)
-                self.apply_state(item, 0)
-
-        self.SetTimeTable_teach.cellClicked.connect(self.on_cell_clicked)
-
-        # Дерево объектов
-        self.TreeSearchBar.textChanged.connect(lambda text: self.apply_filter(self.SchoolTree, text))
-        self.FileEditor.setCurrentWidget(self.NotSelected)
-        self.SchoolTree.customContextMenuRequested.connect(self.show_tree_menu)
-        self.SchoolTree.currentItemChanged.connect(self.on_tree_selection_changed)
-        self.SchoolTree.sortByColumn(0, QtCore.Qt.AscendingOrder)
-
-        self.subjects_button_student.clicked.connect(
-            lambda checked=False: self.choose_subjects(self.Student_subjects_display)
+    def setup_tree(self) -> None:
+        tree = self.SchoolTree
+        # Перетаскивание из макета отключено: узел — ссылка на запись API, перенос
+        # ученика делается полем «Класс» в его карточке.
+        tree.setDragDropMode(QtWidgets.QAbstractItemView.NoDragDrop)
+        tree.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
+        tree.setEditTriggers(
+            QtWidgets.QAbstractItemView.EditKeyPressed
+            | QtWidgets.QAbstractItemView.SelectedClicked
         )
-        self.teacher_choose_subjects.clicked.connect(
-            lambda checked=False: self.choose_subjects(self.teacher_subjects_display)
+        self.TreeSearchBar.setPlaceholderText("Поиск по названию")
+        self.TreeSearchBar.textChanged.connect(lambda text: self.apply_filter(tree, text))
+        tree.customContextMenuRequested.connect(self.show_tree_menu)
+        tree.currentItemChanged.connect(self.on_tree_selection_changed)
+        tree.itemChanged.connect(self.on_item_changed)
+
+    def setup_actions(self) -> None:
+        self.menu.setTitle("Проект")
+        self.menu.clear()
+        self.create_action = self.menu.addAction("Создать проект…", self.create_project_action)
+        self.open_action = self.menu.addAction("Открыть проект…", self.open_project_action)
+        self.close_action = self.menu.addAction("Закрыть проект", self.close_project_action)
+        self.menu.addSeparator()
+        self.menu.addAction("Выход", self.close)
+
+        self.menu_2.setTitle("Расписание")
+        self.menu_2.clear()
+        self.run_action = self.menu_2.addAction("Проверить и рассчитать…", self.run_generation)
+        self.run_action.setShortcut(QtGui.QKeySequence("F5"))
+        self.view_action = self.menu_2.addAction(
+            "Рассчитанные версии", lambda: self.select_node(Node("schedules"))
         )
-        self.classroom_subjects_button.clicked.connect(
-            lambda checked=False: self.choose_subjects(self.ClassroomSubjectsDisplay)
+        self.menu_2.addSeparator()
+        self.export_all_action = self.menu_2.addAction(
+            "Выгрузить всю школу в Excel…", lambda: self.export(selected=False)
         )
-        self.classroom_subjects_button.clicked.connect(
-            lambda checked=False: self.choose_subjects(self.ClassroomSubjectsDisplay)
+        self.export_one_action = self.menu_2.addAction(
+            "Выгрузить выбранное расписание в Excel…", lambda: self.export(selected=True)
         )
 
-    def show_tree_menu(self, pos) -> None:
-        """Всё что связано с функционалом дерева левой панели"""
-        item = self.SchoolTree.itemAt(pos)
+        toolbar = self.addToolBar("Расчёт")
+        toolbar.setObjectName("run_toolbar")
+        toolbar.addAction(self.run_action)
+        toolbar.addAction(self.view_action)
 
-        parent_item = None
-        if item is not None and type(item.data(0, QtCore.Qt.UserRole)) in (Folder, Subject_folder, StudentClass):
-            parent_item = item
-        parent_obj = parent_item.data(0, QtCore.Qt.UserRole) if parent_item else None
+        self.project_label = QtWidgets.QLabel()
+        self.run_label = QtWidgets.QLabel()
+        self.statusbar.addWidget(self.project_label, 1)
+        self.statusbar.addPermanentWidget(self.run_label)
 
-        menu = QtWidgets.QMenu()
-        actions = {}
-        print(type(parent_obj))
-        if isinstance(parent_obj, Subject_folder):
-            actions[menu.addAction("Добавить предмет")] = lambda: self.add_object(Subject("Новый предмет"), self.SchoolTree, self.TreeSearchBar, parent_item)
-            actions[menu.addAction("Добавить несколько предметов")] = lambda: self.create_multiple(Subject, parent_item)
-        elif isinstance(parent_obj, StudentClass):
-            actions[menu.addAction("Добавить ученика")] = lambda: self.add_object(Student("Новый ученик"), self.SchoolTree, self.TreeSearchBar, parent_item)
-            actions[menu.addAction("Добавить несколько учеников")] = lambda: self.create_multiple(Student, parent_item)
-            actions[menu.addAction("Добавить учителя")] = lambda: self.add_object(Student("Новый ученик"), self.SchoolTree, self.TreeSearchBar, parent_item)
-            actions[menu.addAction("Добавить несколько учитилей")] = lambda: self.create_multiple(Teacher, parent_item)
-        elif isinstance(parent_obj, Folder):
-            actions[menu.addAction("Создать папку")] = lambda: self.add_object(Folder("Новая папка"), self.SchoolTree, self.TreeSearchBar, parent_item)
-            actions[menu.addAction("Создать папку предметов")] = lambda: self.add_object(Subject_folder("Новая предметная папка"), self.SchoolTree, self.TreeSearchBar, parent_item)
-            actions[menu.addAction("Создать новый класс")] = lambda: self.add_object(StudentClass("Новый класс"), self.SchoolTree, self.TreeSearchBar, parent_item)
-            actions[menu.addAction("Создать кабинет")] = lambda: self.add_object(Classroom("Новый кабинет"), self.SchoolTree, self.TreeSearchBar, parent_item)
-            actions[menu.addAction("Добавить ученика")] = lambda: self.add_object(Student("Новый ученик"), self.SchoolTree, self.TreeSearchBar, parent_item)
-            actions[menu.addAction("Добавить несколько учеников")] = lambda: self.create_multiple(Student, parent_item)
-            actions[menu.addAction("Добавить учителя")] = lambda: self.add_object(Teacher("Новый учитель"), self.SchoolTree, self.TreeSearchBar, parent_item)
-            actions[menu.addAction("Добавить несколько учителей")] = lambda: self.create_multiple(Teacher, parent_item)
-            
-        chosen = menu.exec_(self.SchoolTree.viewport().mapToGlobal(pos))
-        if chosen in actions:
-            actions[chosen]()
+    def update_actions(self) -> None:
+        has_project = self.project is not None
+        waiting = self._pending is not None
+        self.create_action.setEnabled(not waiting)
+        self.open_action.setEnabled(not waiting)
+        self.close_action.setEnabled(has_project and not waiting)
+        self.run_action.setEnabled(has_project and not waiting and not self.runner.active)
+        for action in (self.view_action, self.export_all_action, self.export_one_action):
+            action.setEnabled(has_project and not waiting)
 
-    def add_object(self, obj, tree, searchbar, parent_item=None):
-        """"Функция добавляет объект или к корень или к родителю и возвращает добавленный объект"""
-        item = QtWidgets.QTreeWidgetItem()
-        item.setText(0, obj.display_name())
-        item.setData(0, QtCore.Qt.UserRole, obj)
+    def show_placeholder(self, text: str) -> None:
+        self.placeholder.setText(text)
+        self.FileEditor.setCurrentWidget(self.placeholder)
 
-        if type(obj) is Folder:
-            icon = self.style().standardIcon(QtWidgets.QStyle.SP_DirIcon)
+    # --- имена и сообщения ---
+
+    def refresh_names(self) -> None:
+        """Перечитать справочники: подписи в дереве, списках связей и сообщениях."""
+        p = self.project
+        self.lists = {
+            "rooms": p.rooms.list(),
+            "subjects": p.subjects.list(),
+            "teachers": p.teachers.list(),
+            "classes": p.classes.list(),
+            "students": p.students.list(),
+            "curriculum": p.curriculum.list(),
+            "rules": p.rules.list(),
+        }
+        names, kinds = {}, {}
+        for table in ("rooms", "subjects", "teachers", "classes", "students"):
+            for card in self.lists[table]:
+                names[card.id] = card_name(table, card)
+                kinds[card.id] = table
+        for entry in self.lists["curriculum"]:
+            names[entry.id] = self.curriculum_label(entry, names)
+            kinds[entry.id] = "curriculum"
+        for rule in self.lists["rules"]:
+            names[rule.id] = card_name("rules", rule, names)
+            kinds[rule.id] = "rules"
+        self.names, self.kinds = names, kinds
+
+    def curriculum_label(self, entry, names=None) -> str:
+        names = self.names if names is None else names
+        parts = (names.get(i, i) for i in (entry.class_id, entry.subject_id, entry.teacher_id))
+        return f"{' · '.join(parts)} ({entry.hours} ч)"
+
+    def label_of(self, table: str, card) -> str:
+        return card_name(table, card, self.names)
+
+    def options(self, table: str):
+        """Источник вариантов для полей связей: читает справочник при каждом вызове."""
+
+        def load():
+            if self.project is None:
+                return []
+            cards = getattr(self.project, table).list()
+            pairs = [(card.id, card_name(table, card, self.names)) for card in cards]
+            return sorted(pairs, key=lambda pair: pair[1].casefold())
+
+        return load
+
+    def describe_id(self, entity_id: str) -> str:
+        kind = self.kinds.get(entity_id)
+        name = self.names.get(entity_id, entity_id)
+        return f"{KIND_LABELS[kind].capitalize()}: {name}" if kind else name
+
+    def describe_error(self, exc: BackendError) -> str:
+        text = exc.message
+        if exc.related_ids:
+            text += "\n\nСвязанные записи:\n" + "\n".join(
+                f"• {self.describe_id(i)}" for i in exc.related_ids
+            )
+        return text
+
+    def describe_issue(self, issue: BackendError) -> str:
+        text = issue.message
+        if issue.entity_id:
+            text += f" — {self.describe_id(issue.entity_id)}"
+        return text
+
+    def backend_error(self, title: str, exc: BackendError) -> None:
+        if exc.code == "not_found":
+            if self.dialogs.confirm(title, f"{exc.message}.\n\nОбновить список?"):
+                self.refresh_tree()
+            return
+        self.dialogs.error(title, self.describe_error(exc))
+
+    def form_error(self, form: CardForm, exc: BackendError) -> None:
+        """Ошибка сохранения карточки. Введённые значения остаются в форме."""
+        if exc.code in ("invalid_field", "duplicate"):
+            form.show_error(exc.field, exc.message)
+        elif exc.code == "not_found":
+            form.show_error(exc.field, f"{exc.message}. Возможно, запись уже удалена.")
+            self.backend_error("Запись не найдена", exc)
         else:
-            icon = self.ICONS.get(type(obj), QtGui.QIcon())
-            item.setFlags(item.flags() & ~QtCore.Qt.ItemIsDropEnabled)
-        item.setIcon(0, icon)
-        item.setFlags(item.flags() | QtCore.Qt.ItemIsEditable)
+            form.show_error(exc.field, self.describe_error(exc))
 
-        if parent_item is None:
-            tree.addTopLevelItem(item)
+    def resize_slot_grid(self, grid) -> None:
+        settings = self.project.settings.get()
+        grid.resize_grid(settings.days, settings.periods)
+
+    # --- дерево ---
+
+    def node_of(self, item) -> Node | None:
+        return item.data(0, QtCore.Qt.UserRole) if item is not None else None
+
+    def iter_items(self):
+        it = QtWidgets.QTreeWidgetItemIterator(self.SchoolTree)
+        while it.value():
+            yield it.value()
+            it += 1
+
+    def find_item(self, node: Node):
+        return next((item for item in self.iter_items() if self.node_of(item) == node), None)
+
+    def add_item(self, node: Node, text: str, parent=None, rank: int = 100):
+        item = TreeItem()
+        item.setText(0, text)
+        item.setData(0, QtCore.Qt.UserRole, node)
+        item.setData(0, SORT_ROLE, rank)
+        icon_key = "folder" if node.is_folder else node.kind
+        item.setIcon(0, self.ICONS.get(icon_key, QtGui.QIcon()))
+        flags = QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsSelectable
+        if node.id is not None and node.kind in RENAMABLE:
+            flags |= QtCore.Qt.ItemIsEditable
+        item.setFlags(flags)
+        if parent is None:
+            self.SchoolTree.addTopLevelItem(item)
         else:
-            parent_item.addChild(item)
-            parent_item.setExpanded(True)
-        
-        self.apply_filter(tree, searchbar.text())
+            parent.addChild(item)
         return item
-    
-    def on_tree_selection_changed(self, current, previous):
-        """Получает на вход текущую и предыдущую страницы, после чего переключает редактор на 
-        страницу для текущего объекта"""
-        if current is None:
-            self.FileEditor.setCurrentWidget(self.EDITOR_PAGES[None])
+
+    def refresh_tree(self, select: Node | None = None) -> None:
+        """Перестроить дерево из list() справочников, сохранив раскрытие и выбор."""
+        tree = self.SchoolTree
+        keep = select or self._shown_node
+        expanded = {self.node_of(i) for i in self.iter_items() if i.isExpanded()}
+        first_build = tree.topLevelItemCount() == 0
+        self._building = True
+        try:
+            tree.clear()
+            if self.project is None:
+                return
+            try:
+                self.refresh_names()
+            except BackendError as exc:
+                self.dialogs.error("Не удалось прочитать проект", self.describe_error(exc))
+                return
+            tree.setSortingEnabled(False)
+            for kind, label in SERVICE.items():
+                self.add_item(Node(kind), label, rank=RANK[kind])
+            folders = {
+                kind: self.add_item(Node(kind), CATALOGS[kind][1], rank=RANK[kind])
+                for kind in FOLDERS
+            }
+            classes = {}
+            for card in self.lists["classes"]:
+                classes[card.id] = self.add_item(
+                    Node("classes", card.id), self.names[card.id], folders["classes"]
+                )
+            for kind in ("rooms", "subjects", "teachers", "rules"):
+                for card in self.lists[kind]:
+                    self.add_item(Node(kind, card.id), self.names[card.id], folders[kind])
+            for card in self.lists["students"]:
+                parent = classes.get(card.class_id, folders["classes"])
+                self.add_item(Node("students", card.id), self.names[card.id], parent)
+            tree.setSortingEnabled(True)
+            tree.sortByColumn(0, QtCore.Qt.AscendingOrder)
+            for item in self.iter_items():
+                node = self.node_of(item)
+                if node in expanded or (first_build and node.is_folder):
+                    item.setExpanded(True)
+            current = self.find_item(keep) if keep else None
+            if current is not None:
+                parent = current.parent()
+                while parent is not None:
+                    parent.setExpanded(True)
+                    parent = parent.parent()
+            tree.setCurrentItem(current)
+            self.apply_filter(tree, self.TreeSearchBar.text())
+        finally:
+            self._building = False
+
+    def schedule_refresh(self) -> None:
+        # Перестраиваем дерево после возврата в цикл событий: изменение могло
+        # прийти из обработчика самого дерева, где удалять его узлы нельзя.
+        QtCore.QTimer.singleShot(0, self.refresh_tree)
+
+    def data_changed(self) -> None:
+        self.refresh_names()
+        self.schedule_refresh()
+
+    def select_node(self, node: Node) -> None:
+        item = self.find_item(node)
+        if item is None:
+            self.refresh_tree()
+            item = self.find_item(node)
+        if item is None:
+            return
+        if item is self.SchoolTree.currentItem():
+            if self._shown_node != node and self.leave_current_form():
+                self.show_node(node)
+            return
+        self.SchoolTree.setCurrentItem(item)
+
+    def on_tree_selection_changed(self, current, previous) -> None:
+        if self._building:
+            return
+        if not self.leave_current_form():
+            self._building = True
+            self.SchoolTree.setCurrentItem(previous)
+            self._building = False
+            return
+        self.show_node(self.node_of(current))
+
+    def leave_current_form(self) -> bool:
+        """Уход с формы: сохранить правки, отбросить их или остаться."""
+        form = self.FileEditor.currentWidget()
+        if self.project is None or not isinstance(form, CardForm):
+            return True
+        if not (form.is_dirty() or form.extra_dirty()):
+            return True
+        answer = self.dialogs.unsaved(form.title.text())
+        if answer == "stay":
+            return False
+        if answer == "discard":
+            form.discard_extra()
+            if not form.is_draft:
+                form.show_card(form.card)
+            return True
+        self._leaving = True
+        try:
+            if form.is_dirty() and not form.save():
+                return False
+            return not form.extra_dirty() or form.save_extra()
+        finally:
+            self._leaving = False
+
+    def show_node(self, node: Node | None) -> None:
+        self._shown_node = node
+        if self.project is None:
+            self.show_placeholder("Создайте или откройте проект: меню «Проект».")
+            return
+        if node is None:
+            self.show_placeholder("Выберите объект в дереве слева.")
+            return
+        if node.kind == "schedules":
+            self.schedule_page.refresh()
+            self.FileEditor.setCurrentWidget(self.schedule_page)
+            return
+        if node.is_folder:
+            hint = "Правой кнопкой мыши по папке — добавить запись."
+            if node.kind == "classes":
+                hint += " Учеников добавляют правой кнопкой по классу."
+            self.show_placeholder(f"{CATALOGS[node.kind][1]}. {hint}")
+            return
+        form = self.forms[node.kind]
+        try:
+            form.load(node.id)
+        except BackendError as exc:
+            self._shown_node = None
+            self.show_placeholder("Карточка недоступна.")
+            self.backend_error("Не удалось открыть карточку", exc)
+            return
+        self.FileEditor.setCurrentWidget(form)
+
+    def open_draft(self, table: str, **defaults) -> None:
+        """Новая запись: черновик до «Сохранить», в дереве её пока нет."""
+        if self.project is None or not self.leave_current_form():
+            return
+        form = self.forms[table]
+        try:
+            form.load_draft(**defaults)
+        except BackendError as exc:
+            self.backend_error("Не удалось открыть форму", exc)
+            return
+        self._shown_node = None
+        self._building = True
+        self.SchoolTree.setCurrentItem(None)
+        self._building = False
+        self.FileEditor.setCurrentWidget(form)
+        first = next(iter(form.fields.values()))[0]
+        first.setFocus()
+
+    def discard_draft(self, form: CardForm) -> None:
+        self.show_placeholder("Черновик отброшен.")
+
+    def on_form_saved(self, form: CardForm, card) -> None:
+        self.refresh_names()
+        if form.has_identity and not self._leaving:
+            # Новая запись появляется в дереве и становится выбранной.
+            self._shown_node = Node(form.table, card.id)
+        form.update_header()
+        self.schedule_refresh()
+
+    def delete_entity(self, table: str, entity_id: str | None) -> bool:
+        if self.project is None or entity_id is None:
+            return False
+        name = self.describe_id(entity_id)
+        if not self.dialogs.confirm("Удаление", f"Удалить «{name}»? Отменить это нельзя."):
+            return False
+        try:
+            getattr(self.project, table).delete(entity_id)
+        except BackendError as exc:
+            # in_use: показываем зависимости, карточка остаётся открытой.
+            self.backend_error("Не удалось удалить", exc)
+            return False
+        form = self.FileEditor.currentWidget()
+        if isinstance(form, CardForm) and form.table == table and form.entity_id == entity_id:
+            self._shown_node = None
+            self.show_placeholder("Запись удалена.")
+        self.data_changed()
+        return True
+
+    def on_item_changed(self, item, column) -> None:
+        if self._building:
+            return
+        node = self.node_of(item)
+        if node is None or node.id is None or node.kind not in RENAMABLE:
+            return
+        text = item.text(0).strip()
+        old = self.names.get(node.id, "")
+        if text == old:
             return
 
-        obj = current.data(0, QtCore.Qt.UserRole)
-        page = self.EDITOR_PAGES.get(type(obj), self.NotSelected)
-        self.FileEditor.setCurrentWidget(page)
+        def revert():
+            self._building = True
+            item.setText(0, old)
+            self._building = False
 
-    def on_cell_clicked(self, row, column) -> None:
-        """Получает строку и колонку после чего меняет цвет ячейки таблицы на один цвет вперёд"""
-        table = self.sender()
-        item = table.item(row, column)
-        state = item.data(QtCore.Qt.UserRole)
-        self.apply_state(item, (state + 1) % 3)
+        form = self.FileEditor.currentWidget()
+        showing = isinstance(form, CardForm) and form.entity_id == node.id
+        if showing and form.is_dirty():
+            revert()
+            self.dialogs.error(
+                "Переименование", "Сначала сохраните или отмените правки в карточке."
+            )
+            return
+        try:
+            card = getattr(self.project, node.kind).update(node.id, {RENAMABLE[node.kind]: text})
+        except BackendError as exc:
+            revert()
+            self.backend_error("Не удалось переименовать", exc)
+            return
+        if showing:
+            form.show_card(card)
+        self.data_changed()
 
-    def apply_state(self, item, state) -> None:
-        """Получает на вход ячейку и устанавливает цвет и текст её в соответствии
-        с текущими данными в ней"""
-        text, color = Table_states[state]
-        item.setData(QtCore.Qt.UserRole, state)
-        item.setText(text)
-        item.setBackground(QtGui.QColor(color))
-        item.setTextAlignment(QtCore.Qt.AlignCenter)
+    def show_tree_menu(self, pos) -> None:
+        if self.project is None:
+            return
+        node = self.node_of(self.SchoolTree.itemAt(pos))
+        menu = QtWidgets.QMenu(self)
+        if node is not None and node.is_folder:
+            kind = node.kind
+            menu.addAction(ADD_LABELS[kind], lambda: self.open_draft(kind))
+            if kind != "rules":
+                menu.addAction("Добавить несколько…", lambda: self.bulk_add(kind))
+        elif node is not None and node.kind == "classes":
+            class_id = node.id
+            menu.addAction(
+                ADD_LABELS["students"], lambda: self.open_draft("students", class_id=class_id)
+            )
+            menu.addAction(
+                "Добавить несколько учеников…", lambda: self.bulk_add("students", class_id)
+            )
+            menu.addSeparator()
+            menu.addAction("Удалить класс", lambda: self.delete_entity("classes", class_id))
+        elif node is not None and node.id is not None:
+            menu.addAction("Удалить", lambda: self.delete_entity(node.kind, node.id))
+        if menu.isEmpty():
+            return
+        menu.exec_(self.SchoolTree.viewport().mapToGlobal(pos))
 
-    def GetTableState(self, table) -> list:
-        """Получает на вход таблицу и возвращает матрицу её значений"""
-        TableState = []
-        for row in range(table.rowCount()):
-            TableState.append([])
-            for column in range(table.columnCount()):
-                TableState[-1].append(table.item(row, column).data(QtCore.Qt.UserRole))
-        return TableState
+    def bulk_add(self, table: str, class_id: str | None = None) -> None:
+        if not self.leave_current_form():
+            return
+        created = self.dialogs.bulk_add(self, table, class_id)
+        if created:
+            self.data_changed()
 
-    def can_contain(parent_obj, child_obj) -> bool:
-        """Проверяет можно ли положить первый объект во второй"""
-        if isinstance(parent_obj, Subject_folder):
-            return isinstance(child_obj, Subject)   # внутрь только предметы
-        elif isinstance(parent_obj, Subject_folder):
-            return isinstance(child_obj, Student)   # внутрь только ученики
-        return parent_obj is None or isinstance(parent_obj, Folder)
-
-    def create_multiple(self, obj_type, parent_item) -> None:
-        dialog = AmountWindow(obj_type)
-        if dialog.exec_() == QtWidgets.QDialog.Accepted:
-            amount = dialog.objects_amount.value()
-            names = {
-                Student: "Ученик",
-                Teacher: "Учитель",
-                Subject: "Предмет"
-                }
-            for i in range(1, amount + 1):
-                self.add_object(obj_type(f"{names[obj_type]} {i}"), self.SchoolTree, self.TreeSearchBar, parent_item)
-
-    def matches(self, obj, words) -> bool:
-        """Получает объект и слова на вхождение которых проверяем
-        True - если хотя бы одно слово входит в имя или теги объекта"""
-        haystack = [obj.display_name().lower()]
-        haystack += [t.lower() for t in obj.tags]
-        return all(any(w in h for h in haystack) for w in words)
+    # --- поиск ---
 
     def filter_item(self, item, words, force=False) -> bool:
-        """Получает объект и слова для поиска
-        Рекурсивно идёт по детям
-        Если у детей есть совпадения а у объекта нет то раскрывает его и показывает"""
-        obj = item.data(0, QtCore.Qt.UserRole)
-        own = force or self.matches(obj, words)
-
+        """Узел виден, если он сам или кто-то из потомков подходит под все слова."""
+        own = force or all(w in item.text(0).lower() for w in words)
         child_match = False
         for i in range(item.childCount()):
             if self.filter_item(item.child(i), words, force=own):
                 child_match = True
-
         visible = own or child_match
         item.setHidden(not visible)
-        if child_match and not own:
+        if child_match and not own and words:
             item.setExpanded(True)
         return visible
 
-    def apply_filter(self, obj, text: str) -> None:
-        """Получем на вход дерево и слова для поиска в формате строки
-        фильтруем все объекты лежащие в корне дерева"""
+    def apply_filter(self, tree, text: str) -> None:
         words = text.lower().split()
-        for i in range(obj.topLevelItemCount()):
-            self.filter_item(obj.topLevelItem(i), words)
+        for i in range(tree.topLevelItemCount()):
+            self.filter_item(tree.topLevelItem(i), words)
 
-    def choose_subjects(self, line_edit) -> None:
-        """Для предметных кнопок. Получает на вход куда выводить результат,
-        после чего запускает окно выбора предметов"""
-        tree_item = self.SchoolTree.currentItem()
-        if tree_item is None:
+    # --- проект ---
+
+    def create_project_action(self) -> None:
+        if not self.leave_current_form():
             return
-        obj = tree_item.data(0, QtCore.Qt.UserRole)
+        path = self.dialogs.choose_directory("Новый или пустой каталог для проекта")
+        if not path:
+            return
+        try:
+            project = create_project(path)
+        except BackendError as exc:
+            self.dialogs.error("Не удалось создать проект", self.describe_error(exc))
+            return
+        self.replace_project(project)
 
-        dialog = Subject_choose_window(
-            self.SchoolTree.invisibleRootItem(), obj.subjects, parent=self
+    def open_project_action(self) -> None:
+        if not self.leave_current_form():
+            return
+        path = self.dialogs.choose_directory("Каталог проекта")
+        if not path:
+            return
+        if self.project is not None and Path(path).resolve() == self.project.path:
+            return
+        try:
+            project = open_project(path)
+        except BackendError as exc:
+            # Текущий проект остаётся на экране.
+            self.dialogs.error("Не удалось открыть проект", self.describe_error(exc))
+            return
+        self.replace_project(project)
+
+    def close_project_action(self) -> None:
+        if self.leave_current_form():
+            self.replace_project(None)
+
+    def replace_project(self, new) -> None:
+        if self.project is None:
+            self.set_project(new)
+            return
+        if self.runner.active:
+            # project.close() ждёт принятых запусков. Чтобы окно не замерло, откладываем
+            # закрытие до конечного статуса и продолжаем опрос.
+            if self._pending is not None and self._pending[0] is not None:
+                self._pending[0].close()
+            self._pending = (new,)
+            self.run_label.setText("Ожидание завершения расчёта перед закрытием проекта…")
+            self.update_actions()
+            return
+        self.close_project_now()
+        self.set_project(new)
+
+    def close_project_now(self) -> None:
+        self.runner.stop()
+        project, self.project = self.project, None
+        if project is None:
+            return
+        try:
+            project.close()
+        except BackendError as exc:
+            self.dialogs.error("Ошибка при закрытии проекта", self.describe_error(exc))
+
+    def set_project(self, project) -> None:
+        self.project = project
+        self._shown_node = None
+        for form in self.forms.values():
+            form.entity_id = None
+            form.card = None
+        self.SchoolTree.clear()
+        self.names, self.kinds = {}, {}
+        if project is None:
+            self.setWindowTitle("EdTable")
+            self.project_label.setText("Проект не открыт")
+            self.show_placeholder("Создайте или откройте проект: меню «Проект».")
+        else:
+            self.setWindowTitle(f"EdTable — {project.path}")
+            self.project_label.setText(f"Проект: {project.path}")
+            self.refresh_tree()
+            self.show_placeholder("Выберите объект в дереве слева.")
+        self.update_actions()
+
+    def closeEvent(self, event) -> None:
+        if self._quitting:
+            event.accept()
+            return
+        if not self.leave_current_form():
+            event.ignore()
+            return
+        if self.runner.active:
+            event.ignore()
+            self._close_window_after = True
+            self.replace_project(None)
+            return
+        self.close_project_now()
+        event.accept()
+
+    # --- расчёт ---
+
+    def run_generation(self, options: dict | None = None) -> None:
+        if self.project is None or self.runner.active or self._pending is not None:
+            return
+        # Перед запуском сохраняем подтверждённые правки текущей карточки.
+        if not self.leave_current_form():
+            return
+        try:
+            issues = self.project.validate_for_generation()
+        except BackendError as exc:
+            self.dialogs.error("Проверка не выполнена", self.describe_error(exc))
+            return
+        if issues:
+            chosen = self.dialogs.diagnostics(
+                "Данные не готовы к расчёту",
+                "Исправьте перечисленное и запустите расчёт снова.",
+                issues,
+                self.describe_issue,
+            )
+            if chosen is not None:
+                self.navigate_to(chosen)
+            return
+        if options is None:
+            options = self.dialogs.run_options(self._last_options)
+            if options is None:
+                return
+        try:
+            self.runner.start(self.project, options)
+        except BackendError as exc:
+            self.dialogs.error("Расчёт не запущен", self.describe_error(exc))
+            return
+        self._last_options = dict(options)
+        self.run_label.setText("В очереди")
+        self.update_actions()
+
+    def on_run_progress(self, run) -> None:
+        text = "В очереди" if run.status == "queued" else "Идёт расчёт…"
+        if run.parser_name:
+            text += f" Разбор пожеланий: {PARSERS.get(run.parser_name, run.parser_name)}."
+        self.run_label.setText(text)
+
+    def on_run_finished(self, run, error) -> None:
+        self.run_label.setText("")
+        if self._pending is not None:
+            (new,) = self._pending
+            self._pending = None
+            self.close_project_now()
+            if self._close_window_after:
+                self._quitting = True
+                if new is not None:
+                    new.close()
+                self.close()
+                return
+            self.set_project(new)
+            return
+        self.update_actions()
+        if error is not None:
+            self.dialogs.error("Не удалось узнать состояние расчёта", self.describe_error(error))
+            return
+        if self.FileEditor.currentWidget() is self.schedule_page:
+            self.schedule_page.refresh()
+        notes = list(run.diagnostics)
+        parser = (
+            f"\nРазбор пожеланий: {PARSERS.get(run.parser_name, run.parser_name)}."
+            if run.parser_name
+            else ""
         )
-        if dialog.exec_() == QtWidgets.QDialog.Accepted:
-            obj.subjects = dialog.get_selected()
-            self.update_subjects_field(obj, line_edit)
-
-    def subject_names(self) -> dict:
-        """Проходит по дереву и возвращает словарь из всех предметов и их айди"""
-        names = {}
-        it = QtWidgets.QTreeWidgetItemIterator(self.SchoolTree)
-        while it.value():
-            obj = it.value().data(0, QtCore.Qt.UserRole)
-            if isinstance(obj, Subject):
-                names[obj.id] = obj.display_name()
-            it += 1
-        return names
-
-    def update_subjects_field(self, obj, line_edit) -> None:
-        """Получает список выбранных предметов и заносит его в строку для отображения"""
-        names = self.subject_names()
-        shown = [names[i] for i in obj.subjects if i in names]
-        line_edit.setText(", ".join(shown))
-
-class Subject_choose_window(QtWidgets.QDialog):
-    def __init__(self, source_root, selected_ids=None, parent=None) -> None:
-        super().__init__(parent)
-        uic.loadUi("subject_choose_window.ui", self)
-        self.setWindowIcon(QtGui.QIcon(os.path.join(ICONS_DIR, "app.svg")))
-        self.selected_ids = set(selected_ids or [])
-
-        self.fill_tree(source_root)
-        self.treeSubjects.expandAll()
-
-    def fill_tree(self, source_root) -> None:
-        """Обходит верхний уровень основного дерева и копирует нужное."""
-        target_root = self.treeSubjects.invisibleRootItem()
-        for i in range(source_root.childCount()):
-            self.copy_node(source_root.child(i), target_root)
-
-    def copy_node(self, src_item, dst_parent) -> bool:
-        """Копирует узел src_item в dst_parent, если в нём есть предметы.
-
-        Возвращает True, если узел (или что-то внутри него) попал в диалог.
-        """
-        obj = src_item.data(0, QtCore.Qt.UserRole)
-
-        # Предмет: узел с галочкой
-        if isinstance(obj, Subject):
-            item = QtWidgets.QTreeWidgetItem()
-            item.setText(0, obj.display_name())
-            item.setFlags(QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsUserCheckable)
-            state = QtCore.Qt.Checked if obj.id in self.selected_ids else QtCore.Qt.Unchecked
-            item.setCheckState(0, state)
-            item.setData(0, QtCore.Qt.UserRole, obj.id)   # храним id, а не объект
-            dst_parent.addChild(item)
-            return True
-
-        # Папка или папка предметов (SubjectFolder наследуется от Folder)
-        if isinstance(obj, Folder):
-            item = QtWidgets.QTreeWidgetItem()
-            found = False
-            for i in range(src_item.childCount()):
-                if self.copy_node(src_item.child(i), item):
-                    found = True
-
-            if found:                            # пустые папки не показываем
-                item.setText(0, obj.display_name())
-                item.setIcon(0, self.style().standardIcon(QtWidgets.QStyle.SP_DirIcon))
-                item.setFlags(
-                    QtCore.Qt.ItemIsEnabled
-                    | QtCore.Qt.ItemIsUserCheckable
-                    | QtCore.Qt.ItemIsAutoTristate
+        if run.status == "succeeded":
+            self.run_label.setText("Расчёт завершён")
+            self.select_node(Node("schedules"))
+            self.schedule_page.refresh(select_version=run.version_id)
+            seconds = f"{run.seconds:.1f} с" if run.seconds is not None else "—"
+            status = SOLVER_STATUS.get(run.solver_status, run.solver_status or "—")
+            text = f"Расписание рассчитано за {seconds}.\nСтатус солвера: {status}.{parser}"
+            if notes:
+                chosen = self.dialogs.diagnostics(
+                    "Расчёт завершён", text + "\n\nЗамечания:", notes, self.describe_issue
                 )
-                item.setCheckState(0, self.folder_state(item))
-                dst_parent.addChild(item)
-            return found
+                if chosen is not None:
+                    self.navigate_to(chosen)
+            else:
+                self.dialogs.info("Расчёт завершён", text)
+            return
+        if run.status == "no_result":
+            limit = float(self._last_options.get("time_limit", 30.0)) * 2
+            details = "\n".join(self.describe_issue(n) for n in notes)
+            question = (
+                f"За отведённое время решение не найдено.\n{details}\n\n"
+                f"Повторить расчёт с лимитом {limit:.0f} с?"
+            )
+            if self.dialogs.confirm("Решение не найдено", question):
+                self.run_generation(dict(self._last_options, time_limit=limit))
+            return
+        title, intro = FAILED_RUNS.get(run.status, FAILED_RUNS["failed"])
+        chosen = self.dialogs.diagnostics(title, intro + parser, notes, self.describe_issue)
+        if chosen is not None:
+            self.navigate_to(chosen)
 
-        # Кабинеты, учителя, ученики и всё прочее пропускаем
-        return False
+    def navigate_to(self, issue: BackendError) -> None:
+        """Открыть карточку, к которой относится сообщение бэкенда."""
+        entity_id = issue.entity_id
+        if entity_id:
+            try:
+                self.refresh_names()
+            except BackendError:
+                pass
+            kind = self.kinds.get(entity_id)
+            if kind == "curriculum":
+                try:
+                    class_id = self.project.curriculum.get(entity_id).class_id
+                except BackendError as exc:
+                    self.backend_error("Не удалось открыть нагрузку", exc)
+                    return
+                self.select_node(Node("classes", class_id))
+            elif kind is not None:
+                self.select_node(Node(kind, entity_id))
+            return
+        if issue.field == "curriculum":
+            self.select_node(Node("classes"))
+        elif issue.field in CATALOGS:
+            self.select_node(Node(issue.field))
 
-    def folder_state(self, folder_item):
-        states = [folder_item.child(i).checkState(0) for i in range(folder_item.childCount())]
-        if all(s == QtCore.Qt.Checked for s in states):
-            return QtCore.Qt.Checked
-        if all(s == QtCore.Qt.Unchecked for s in states):
-            return QtCore.Qt.Unchecked
-        return QtCore.Qt.PartiallyChecked
+    # --- выгрузка ---
 
-    def get_selected(self) -> list:
-        """Возвращает список id отмеченных предметов."""
-        ids = []
-        it = QtWidgets.QTreeWidgetItemIterator(self.treeSubjects)
-        while it.value():
-            item = it.value()
-            subject_id = item.data(0, QtCore.Qt.UserRole)
-            if subject_id is not None and item.checkState(0) == QtCore.Qt.Checked:
-                ids.append(subject_id)
-            it += 1
-        return ids
-
-class AmountWindow(QtWidgets.QDialog):
-    def __init__(self, obj_type) -> None:
-            super().__init__()
-            uic.loadUi("amount_window.ui", self)
-            types = {
-                Student: "новых учеников",
-                Teacher: "новых учителей",
-                Subject: "новых предметов", 
-            }
-
-            self.setWindowIcon(QtGui.QIcon(os.path.join(ICONS_DIR, "app.svg")))
-            self.copy_object.setText(f"Создать несколько {types[obj_type]}")
-
-if __name__ == "__main__":
-    app = QtWidgets.QApplication(sys.argv)
-    main_window = ObjectEditorWindow()
-    folder = main_window.add_object(Folder("Тестовая папка"), main_window.SchoolTree, main_window.TreeSearchBar)
-    sub_folder = main_window.add_object(Subject_folder("Тестовый список предметов"), main_window.SchoolTree, main_window.TreeSearchBar, folder)
-    stu_folder = main_window.add_object(StudentClass("Тестовый класс"), main_window.SchoolTree, main_window.TreeSearchBar, folder)
-    main_window.add_object(Student("Тестовый ученик"), main_window.SchoolTree, main_window.TreeSearchBar, folder)
-    main_window.add_object(Teacher("Тестовый учитель"), main_window.SchoolTree, main_window.TreeSearchBar, folder)
-    main_window.add_object(Classroom("Тестовый кабинет"), main_window.SchoolTree, main_window.TreeSearchBar, folder)
-    main_window.add_object(Subject("Тестовый предмет"), main_window.SchoolTree, main_window.TreeSearchBar, sub_folder)
-    main_window.add_object(Student("Тестовый ученик"), main_window.SchoolTree, main_window.TreeSearchBar, stu_folder)
-    main_window.show()
-    sys.exit(app.exec_())
+    def export(self, *, selected: bool) -> None:
+        self.select_node(Node("schedules"))
+        if self.FileEditor.currentWidget() is not self.schedule_page:
+            return
+        if selected:
+            self.schedule_page.export_selected()
+        else:
+            self.schedule_page.export_all()

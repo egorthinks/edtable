@@ -16,7 +16,8 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "tests"]
+# "." — чтобы тесты импортировали пакет gui из корня репозитория.
+pythonpath = ["src", "tests", "."]
 
 [tool.black]
 line-length = 100

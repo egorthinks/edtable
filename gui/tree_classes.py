@@ -1,74 +1,77 @@
-import uuid
-from typing import TypeVar
+"""Узлы дерева и подписи сущностей.
 
-class TreeObject():
-    """Базовый объект хранящий id: str и tags: list"""
-    def __init__(self) -> None:
-        self.id: str = str(uuid.uuid4())
-        self.tags: list = []
+Данные живут в бэкенде, в узле дерева хранится только вид сущности и её
+постоянный id из API. Всё остальное читается из проекта по этому id.
+"""
 
-class Classroom(TreeObject):
-    def __init__(self, number: str, subjects: list = [], timesheet: list = []) -> None:
-        super().__init__()
-        self.number: str = number
-        self.subjects: list = subjects
-        self.timesheet: list = timesheet
+from dataclasses import dataclass
 
-    def display_name(self) -> str:
-        return self.number
+# Справочники проекта в порядке показа в дереве: имя атрибута Project -> подписи.
+CATALOGS = {
+    "rooms": ("кабинет", "Кабинеты"),
+    "subjects": ("предмет", "Предметы"),
+    "teachers": ("учитель", "Учителя"),
+    "classes": ("класс", "Классы"),
+    "students": ("ученик", "Ученики"),
+    "rules": ("правило", "Правила"),
+}
+# Ученики показываются внутри своих классов, отдельной папки у них нет.
+FOLDERS = ("rooms", "subjects", "teachers", "classes", "rules")
+# Служебные узлы без id: настройки сетки и просмотр рассчитанных версий.
+SERVICE = {"settings": "Сетка школы", "schedules": "Расписания"}
 
-class Student(TreeObject):
-    def __init__(self, first_name: str, second_name: str = "", 
-                 third_name: str = "", subjects: list = []) -> None:
-        super().__init__()
-        self.first_name: str = first_name
-        self.second_name: str = second_name
-        self.third_name: str = third_name
-        self.subjects: list = subjects
+DAY_NAMES = ("понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье")
 
-    def display_name(self) -> str:
-        return (self.second_name + self.first_name + self.third_name)
-
-class Teacher(TreeObject):
-    def __init__(self, first_name: str, second_name: str = "", 
-                 third_name: str = "", subjects: list = [], timesheet: list = []):
-        super().__init__()
-        self.first_name: str = first_name
-        self.second_name: str = second_name
-        self.third_name: str = third_name
-        self.subjects: list = subjects
-        self.timesheet: list = timesheet
-
-    def display_name(self) -> str:
-        return (self.second_name + self.first_name + self.third_name)
-
-class Folder(TreeObject):
-    def __init__(self, name: str) -> None:
-        super().__init__()
-        self.name: str = name
-
-    def display_name(self) -> str:
-        return self.name
-
-class Subject(TreeObject):
-    def __init__(self, name: str) -> None:
-        super().__init__()
-        self.name: str = name
-        self.classrooms: list = []
-        self.rules: list = [] 
-
-    def display_name(self) -> str:
-        return self.name  
-
-class StudentClass(TreeObject):
-    def __init__(self, name: str):
-        super().__init__()
-        self.name: str = name
-        self.student_list: list = []
-
-    def display_name(self) -> str:
-        return self.name
+RULE_KINDS = {
+    "group_daily_limit": "Не больше N уроков в день у класса",
+    "teacher_daily_limit": "Не больше N уроков в день у учителя",
+    "subject_daily_limit": "Не больше N уроков предмета в день",
+    "double_lessons": "Сдвоенные уроки",
+    "unavailable": "Недоступное время",
+    "pinned": "Закреплённый урок",
+    "group_gaps": "Штраф за окна у классов",
+    "teacher_gaps": "Штраф за окна у учителей",
+    "split_lessons": "Штраф за предмет дважды в день вразбивку",
+    "late_lessons": "Штраф за предмет на поздних уроках",
+}
 
 
-class Subject_folder(Folder):
-    pass
+@dataclass(frozen=True)
+class Node:
+    """Узел дерева.
+
+    kind — имя справочника из CATALOGS или служебного узла из SERVICE.
+    id — постоянный id из API; у папок и служебных узлов None.
+    """
+
+    kind: str
+    id: str | None = None
+
+    @property
+    def is_folder(self) -> bool:
+        return self.id is None and self.kind in CATALOGS
+
+
+def person_name(card) -> str:
+    return " ".join(filter(None, (card.last_name, card.first_name, card.patronymic)))
+
+
+def card_name(kind: str, card, names: dict | None = None) -> str:
+    """Подпись карточки в дереве и в списках связей.
+
+    names — словарь id -> подпись, нужен только правилам (они ссылаются на других).
+    """
+    if kind == "rooms":
+        return card.number
+    if kind in ("teachers", "students"):
+        return person_name(card)
+    if kind == "rules":
+        names = names or {}
+        label = RULE_KINDS.get(card.kind, card.kind)
+        targets = [
+            names.get(ref, ref)
+            for ref in (card.class_id, card.teacher_id, card.subject_id, card.curriculum_id)
+            if ref
+        ]
+        return f"{label}: {', '.join(targets)}" if targets else label
+    return card.name
