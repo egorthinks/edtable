@@ -79,19 +79,25 @@ class Settings:
         for query in (
             "SELECT id, available_slots FROM rooms WHERE available_slots != '[]'",
             "SELECT id, unavailable_slots FROM teachers WHERE unavailable_slots != '[]'",
-            "SELECT id, json_extract(params, '$.slots') FROM rules WHERE kind = 'unavailable'",
-            "SELECT id, json_array(json_extract(params, '$.slot')) FROM rules "
-            "WHERE kind = 'pinned'",
         ):
             for entity_id, raw in self.db.execute(query):
                 try:
                     store.slots(json.loads(raw), dimensions, "slots")
                 except BackendError:
                     conflicts.append(entity_id)
-        for rule_id, raw in self.db.execute(
-            "SELECT id, params FROM rules WHERE kind = 'late_lessons'"
+        for rule_id, kind, raw in self.db.execute(
+            "SELECT id, kind, params FROM rules "
+            "WHERE kind IN ('unavailable', 'pinned', 'late_lessons')"
         ):
-            if max(json.loads(raw)["periods"]) > dimensions[2]:
+            params = json.loads(raw)
+            if kind == "late_lessons":
+                if max(params["periods"]) > dimensions[2]:
+                    conflicts.append(rule_id)
+                continue
+            slots = [params["slot"]] if kind == "pinned" else params["slots"]
+            try:
+                store.slots(slots, dimensions, "slots")
+            except BackendError:
                 conflicts.append(rule_id)
         return conflicts
 

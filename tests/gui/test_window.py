@@ -187,7 +187,7 @@ def test_demo_versions_and_statistics(window, tmp_path, monkeypatch, qapp):
     monkeypatch.setattr(QStandardPaths, "writableLocation", lambda key: str(tmp_path))
     window.demo_action.trigger()
     project = window.project
-    assert project.path.is_relative_to(tmp_path)
+    assert tmp_path in project.path.parents
     page = window.schedule_page
     assert window.FileEditor.currentWidget() is page
     assert page.filled_cells() == 28

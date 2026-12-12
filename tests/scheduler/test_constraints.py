@@ -16,11 +16,9 @@ from edtable.scheduler.constraints import (
 
 
 def day_of(lessons, room, periods, day=0):
+    assert len(lessons) == len(periods)
     return Schedule(
-        [
-            Assignment(lesson, TimeSlot(day, p), room)
-            for lesson, p in zip(lessons, periods, strict=True)
-        ]
+        [Assignment(lesson, TimeSlot(day, p), room) for lesson, p in zip(lessons, periods)]
     )
 
 

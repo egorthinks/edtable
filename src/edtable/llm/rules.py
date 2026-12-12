@@ -6,6 +6,8 @@
 для свободного текста есть LM Studio.
 """
 
+from __future__ import annotations
+
 import re
 
 from edtable.llm.spec import WishSpec

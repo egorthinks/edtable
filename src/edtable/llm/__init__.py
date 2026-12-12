@@ -3,6 +3,8 @@
 Любой разборщик реализует parse(text, days, periods) -> list[WishSpec].
 """
 
+from __future__ import annotations
+
 from typing import Protocol
 
 from edtable.llm.lmstudio import LMStudioParser

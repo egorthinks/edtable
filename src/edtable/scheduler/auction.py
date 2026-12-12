@@ -85,7 +85,8 @@ def run_auction(offers: dict[str, list[Offer]], budget: int = BUDGET) -> list[Bi
     bids = []
     for owner, owner_offers in offers.items():
         points = split_budget([o.raw for o in owner_offers], budget)
-        for n, (offer, p) in enumerate(zip(owner_offers, points, strict=True), start=1):
+        for n, offer in enumerate(owner_offers, start=1):
+            p = points[n - 1]
             if offer.wish.owner != owner:
                 raise ValueError(f"пожелание {offer.wish} лежит не у своего владельца {owner}")
             if p > 0:

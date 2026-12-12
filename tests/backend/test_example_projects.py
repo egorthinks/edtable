@@ -127,14 +127,14 @@ def fill_school(project, data, slots):
         loads[group, subject] = load
         for n in range(1, load.hours + 1):
             lessons[load.lesson_id(n)] = f"{group}-{subject}-{n}"
-    owners = groups | teachers
+    owners = {**groups, **teachers}
     for who, text in data["wishes"].items():
         project.wishes.set(owners[who], text)
     # В примерах генератора нет поимённых списков учеников.
     student = project.students.create(
         {"first_name": "Ученик", "last_name": "Тестовый", "class_id": next(iter(groups.values()))}
     )
-    add_rules(project, data["rules"], owners | subjects | rooms, loads, slots)
+    add_rules(project, data["rules"], {**owners, **subjects, **rooms}, loads, slots)
     return groups, subjects, teachers, rooms, lessons, student
 
 

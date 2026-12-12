@@ -7,6 +7,8 @@
 - уход с формы, где ``values()`` отличается от снимка, требует решения.
 """
 
+from __future__ import annotations
+
 import re
 
 from PyQt5 import QtCore, QtGui, QtWidgets

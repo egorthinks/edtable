@@ -4,12 +4,14 @@
     1 — урок учителя A, 2 — урок учителя B, 3 — свободно.
 """
 
+from __future__ import annotations
+
 import pytest
 
 from edtable.scheduler import (
     Assignment,
     Bid,
-    CpSatSolver,
+    DefaultSolver,
     Exchange,
     Group,
     Lesson,
@@ -36,7 +38,7 @@ def make_exchange(*extra, bids=(), **kwargs) -> Exchange:
         (a_lesson, b_lesson), (room,), (MON1, MON2, MON3), DEFAULT_HARD_CONSTRAINTS + extra, bids
     )
     schedule = Schedule([Assignment(a_lesson, MON1, room), Assignment(b_lesson, MON2, room)])
-    return Exchange(problem, schedule, solver=CpSatSolver(time_limit=5, workers=2), **kwargs)
+    return Exchange(problem, schedule, solver=DefaultSolver(time_limit=5, workers=2), **kwargs)
 
 
 def slots(exchange: Exchange) -> dict[str, TimeSlot]:
@@ -130,7 +132,7 @@ def test_requester_must_actually_leave_the_old_slot():
             Assignment(b_lesson, MON3, room),
         ]
     )
-    exchange = Exchange(problem, schedule, solver=CpSatSolver(time_limit=5, workers=2))
+    exchange = Exchange(problem, schedule, solver=DefaultSolver(time_limit=5, workers=2))
 
     deal = exchange.submit(MoveRequest("A", "a", MON2))
 

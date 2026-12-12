@@ -17,18 +17,20 @@ max_moves занятий. У тех, чьи занятия сдвинулись,
 не написать, но готов ради этого уступить свои очки.
 """
 
-from collections.abc import Callable
+from __future__ import annotations
+
 from dataclasses import dataclass, field
+from typing import Callable, Dict, Optional
 
 from edtable.scheduler.auction import settle
 from edtable.scheduler.models import Assignment, Lesson, TimeSlot
 from edtable.scheduler.problem import SchedulingProblem
 from edtable.scheduler.schedule import Schedule
-from edtable.scheduler.solvers.cpsat import CpSatSolver
+from edtable.scheduler.solvers import DefaultSolver
 from edtable.scheduler.validation import validate
 
 # Слот None в перестановке означает «время подберёт солвер».
-Moves = dict[str, TimeSlot | None]
+Moves = Dict[str, Optional[TimeSlot]]
 
 
 @dataclass(frozen=True)
@@ -80,7 +82,7 @@ def _twins(a: Lesson, b: Lesson) -> bool:
 class Exchange:
     problem: SchedulingProblem
     schedule: Schedule
-    solver: CpSatSolver = field(default_factory=lambda: CpSatSolver(time_limit=5))
+    solver: DefaultSolver = field(default_factory=lambda: DefaultSolver(time_limit=5))
     consent: Consent = always_agree
     # Насколько можно увеличить штраф администратора ради одного обмена.
     penalty_tolerance: int = 0

@@ -5,6 +5,8 @@ LM Studio поднимает OpenAI-совместимый сервер (по у
 мусор — только наш формат. Ходим в него обычным urllib, лишних зависимостей нет.
 """
 
+from __future__ import annotations
+
 import json
 import urllib.error
 import urllib.request
@@ -162,7 +164,7 @@ class LMStudioParser:
         return self.model
 
     def _request(self, path: str, body: dict | None = None, root: bool = False) -> dict:
-        base = self.base_url.removesuffix("/v1") if root else self.base_url
+        base = self.base_url[:-3] if root and self.base_url.endswith("/v1") else self.base_url
         data = json.dumps(body).encode() if body is not None else None
         request = urllib.request.Request(
             base + path, data=data, headers={"Content-Type": "application/json"}

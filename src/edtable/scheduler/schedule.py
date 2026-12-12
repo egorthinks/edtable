@@ -1,5 +1,7 @@
 """Результат работы алгоритма."""
 
+from __future__ import annotations
+
 from collections import defaultdict
 from dataclasses import dataclass, field
 
@@ -38,10 +40,10 @@ class Schedule:
             days[a.slot.day].append(a.slot.period)
         return {day: sorted(periods) for day, periods in days.items()}
 
-    def copy(self) -> "Schedule":
+    def copy(self) -> Schedule:
         return Schedule(list(self.assignments))
 
-    def moved_since(self, before: "Schedule") -> list[tuple[Assignment, Assignment]]:
+    def moved_since(self, before: Schedule) -> list[tuple[Assignment, Assignment]]:
         """Пары (было, стало) для занятий, у которых поменялось время или аудитория."""
         old = {a.lesson.id: a for a in before.assignments}
         return [

@@ -4,7 +4,7 @@ from collections import defaultdict
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-import pandas as pd
+from xlsxwriter import Workbook
 from xlsxwriter.exceptions import XlsxWriterException
 
 from edtable.schedule_display import DAY_SHORT, cell_text
@@ -42,18 +42,9 @@ def _workbook(path, version, week, rows, owners, whole_school):
         (r.week, DAYS[r.day], r.period, r.class_name, r.subject_name, r.teacher_name, r.room_name)
         for r in rows
     ]
-    with pd.ExcelWriter(
-        path,
-        engine="xlsxwriter",
-        engine_kwargs={
-            "options": {
-                "strings_to_formulas": False,
-                "strings_to_urls": False,
-                "strings_to_numbers": False,
-            }
-        },
-    ) as writer:
-        book = writer.book
+    with Workbook(
+        path, {"strings_to_formulas": False, "strings_to_urls": False, "strings_to_numbers": False}
+    ) as book:
         header = book.add_format({"bold": True, "bg_color": "#21435B", "font_color": "#FFFFFF"})
         title = book.add_format({"bold": True, "font_size": 14, "font_color": "#21435B"})
         grid_style = {
@@ -94,8 +85,8 @@ def _workbook(path, version, week, rows, owners, whole_school):
         sheet = book.add_worksheet("Занятия")
         # XlsxWriter распознаёт {=...} как формулу даже при strings_to_formulas=False.
         sheet.add_write_handler(str, _literal)
-        data = pd.DataFrame(records, columns=HEADERS)
-        data.to_excel(writer, sheet_name="Занятия", startrow=1, header=False, index=False)
+        for index, record in enumerate(records, start=1):
+            sheet.write_row(index, 0, record)
         sheet.write_row(0, 0, HEADERS, header)
         sheet.set_row(0, 22)
         sheet.freeze_panes(1, 0)

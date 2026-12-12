@@ -1,7 +1,8 @@
 """Каждый запуск примера открывает независимую редактируемую копию."""
 
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from shutil import rmtree
+from tempfile import mkdtemp
 from zipfile import BadZipFile, ZipFile
 
 from PyQt5.QtCore import QStandardPaths
@@ -16,15 +17,14 @@ def open_demo():
     parent = Path(documents) / "EdTable"
     try:
         parent.mkdir(parents=True, exist_ok=True)
-        folder = TemporaryDirectory(dir=parent, prefix="Демошкола-", delete=False)
-        path = Path(folder.name)
+        path = Path(mkdtemp(dir=parent, prefix="Демошкола-"))
         try:
             with ZipFile(DEMO) as archive:
                 for name in ("school.sqlite", "schedules.sqlite"):
                     (path / name).write_bytes(archive.read(name))
             return open_project(path)
         except Exception:
-            folder.cleanup()
+            rmtree(path)
             raise
     except (OSError, KeyError, BadZipFile) as exc:
         raise BackendError("invalid_project", f"Не удалось открыть демошколу: {exc}") from exc

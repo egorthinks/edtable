@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from collections.abc import Mapping
 from contextlib import contextmanager
 
@@ -114,9 +115,32 @@ def remove(db, table, entity_id):
             raise BackendError("not_found", "Объект не найден", entity_id=entity_id)
 
 
+class _JsonArray:
+    """Замена json_group_array для SQLite без расширения JSON1 в Python 3.8."""
+
+    def __init__(self):
+        self.values = []
+
+    def step(self, value):
+        self.values.append(value)
+
+    def finalize(self):
+        return encode(self.values)
+
+
+def configure_school(db):
+    db.row_factory = sqlite3.Row
+    try:
+        db.execute("SELECT json_group_array(1)")
+    except sqlite3.OperationalError as exc:
+        if "no such function" not in str(exc):
+            raise
+        db.create_aggregate("json_group_array", 1, _JsonArray)
+
+
 def linked_ids(table, owner, target, base):
     return (
-        f"(SELECT json_group_array({target}) FROM "
+        f"(SELECT coalesce(json_group_array({target}), '[]') FROM "
         f"(SELECT {target} FROM {table} WHERE {owner} = {base}.id ORDER BY {target}))"
     )
 

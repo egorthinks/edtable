@@ -4,6 +4,8 @@ python -m edtable examples/school.json
 python -m edtable examples/school.json --parser lmstudio --repl
 """
 
+from __future__ import annotations
+
 import argparse
 import shlex
 import sys
@@ -13,8 +15,8 @@ from edtable.pipeline import prepare, solve_week
 from edtable.scenario import Scenario, load_scenario, parse_slot
 from edtable.scheduler import (
     BUDGET,
-    CpSatSolver,
     Deal,
+    DefaultSolver,
     Exchange,
     InvalidProblemError,
     MoveRequest,
@@ -199,9 +201,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     problem = build_bids(scenario, parser)
 
-    solver = CpSatSolver(time_limit=opts.time_limit, fairness=opts.fairness, workers=opts.workers)
+    solver = DefaultSolver(time_limit=opts.time_limit, fairness=opts.fairness, workers=opts.workers)
     print(line("="))
-    print(f"БАЗОВОЕ РАСПИСАНИЕ (CP-SAT, до {opts.time_limit:.0f} с)")
+    print(f"БАЗОВОЕ РАСПИСАНИЕ ({solver.name.upper()}, до {opts.time_limit:.0f} с)")
     try:
         result, report = solve_week(problem, solver)
     except NoSolutionError as e:
@@ -229,7 +231,7 @@ def main(argv: list[str] | None = None) -> int:
     print("ИТОГ АУКЦИОНА")
     show_accounts(problem, result.schedule)
 
-    exchange = Exchange(problem, result.schedule, solver=CpSatSolver(workers=opts.workers))
+    exchange = Exchange(problem, result.schedule, solver=DefaultSolver(workers=opts.workers))
     if opts.ask:
         exchange.consent = ask_consent(problem)
 

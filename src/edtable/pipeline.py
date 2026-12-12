@@ -1,5 +1,7 @@
 """Подготовка ставок и расчёт, общие для консоли и приложения."""
 
+from __future__ import annotations
+
 from collections import Counter
 from dataclasses import dataclass
 

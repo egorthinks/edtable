@@ -1,5 +1,7 @@
 """Просмотр рассчитанных версий и выгрузка в Excel."""
 
+from __future__ import annotations
+
 import re
 from datetime import datetime
 from zlib import crc32
@@ -159,7 +161,7 @@ class SchedulePage(QtWidgets.QWidget):
         except BackendError as exc:
             self.message.setText(exc.message)
             return
-        kind = next(iter(selected)).removesuffix("_id")
+        kind = next(iter(selected)).rsplit("_", 1)[0]
         cells = {}
         colors = ("#E1F3EE", "#E8EEFF", "#FBEBDC", "#F3E9FB", "#DFF2FA", "#FCF3CE", "#FCE6EA")
         for lesson in self.lessons:

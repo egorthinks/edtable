@@ -1,5 +1,7 @@
 """Фоновый расчёт: один запуск, опрос состояния таймером в потоке интерфейса."""
 
+from __future__ import annotations
+
 from PyQt5 import QtCore
 
 from edtable.backend import BackendError

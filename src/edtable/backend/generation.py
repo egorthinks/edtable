@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import logging
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -7,7 +9,7 @@ from uuid import uuid4
 
 from edtable.llm import LMStudioParser, RuleParser
 from edtable.pipeline import prepare, solve_week
-from edtable.scheduler import Assignment, CpSatSolver, InvalidProblemError, NoSolutionError
+from edtable.scheduler import Assignment, DefaultSolver, InvalidProblemError, NoSolutionError
 
 from . import store
 from .errors import BackendError
@@ -100,7 +102,7 @@ class Generation:
             if prepared.fallback_reason:
                 notes.append(BackendError("parser_fallback", prepared.fallback_reason))
             self._update(run_id, parser_name=prepared.parser_name, diagnostics=tuple(notes))
-            result, validation = solve_week(prepared.problem, CpSatSolver(**options))
+            result, validation = solve_week(prepared.problem, DefaultSolver(**options))
             report = build_report(prepared, result.schedule, validation)
             self.store.publish(run_id, revision, week, result, report)
         except NoSolutionError as exc:
