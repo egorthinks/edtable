@@ -10,11 +10,14 @@ from pathlib import Path
 from PyQt5 import QtCore, QtGui, QtWidgets, uic
 
 from edtable.backend import BackendError, create_project, open_project
+from gui.demo import open_demo
 from gui.dialogs import Dialogs
 from gui.forms import FORMS, CardForm
 from gui.run import RunController
 from gui.schedule_view import SchedulePage
+from gui.statistics_dialog import StatisticsDialog
 from gui.tree_classes import CATALOGS, FOLDERS, SERVICE, Node, card_name
+from gui.welcome import WelcomePage, apply_desktop_grid
 from gui.widgets import GUI_DIR, ICONS_DIR
 
 ADD_LABELS = {
@@ -98,13 +101,19 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
         self.setup_pages()
         self.setup_tree()
         self.setup_actions()
+        self.setStyleSheet((Path(GUI_DIR) / "editor.qss").read_text(encoding="utf-8"))
+        apply_desktop_grid(self.centralwidget)
+        self.verticalLayout_11.setContentsMargins(12, 12, 12, 12)
+        self.splitter.setHandleWidth(9)
+        self.splitter.setSizes([245, 900])
+        self.splitter.setStretchFactor(0, 0)
+        self.splitter.setStretchFactor(1, 1)
 
         self.runner = RunController(self)
         self.runner.progress.connect(self.on_run_progress)
         self.runner.finished.connect(self.on_run_finished)
 
-        self.update_actions()
-        self.show_placeholder("Создайте или откройте проект: меню «Проект».")
+        self.set_project(None)
 
     # --- сборка окна ---
 
@@ -119,6 +128,8 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
         self.placeholder.setAlignment(QtCore.Qt.AlignCenter)
         self.placeholder.setWordWrap(True)
         self.FileEditor.addWidget(self.placeholder)
+        self.welcome = WelcomePage(self)
+        self.FileEditor.addWidget(self.welcome)
         self.forms: dict[str, CardForm] = {}
         for form_class in FORMS:
             form = form_class(self)
@@ -138,6 +149,10 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
             QtWidgets.QAbstractItemView.EditKeyPressed
             | QtWidgets.QAbstractItemView.SelectedClicked
         )
+        heading = QtWidgets.QLabel("Справочники школы")
+        heading.setObjectName("sectionBar")
+        self.verticalLayout.insertWidget(0, heading)
+        self.verticalLayout.setContentsMargins(6, 6, 6, 6)
         self.TreeSearchBar.setPlaceholderText("Поиск по названию")
         self.TreeSearchBar.textChanged.connect(lambda text: self.apply_filter(tree, text))
         tree.customContextMenuRequested.connect(self.show_tree_menu)
@@ -149,6 +164,7 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
         self.menu.clear()
         self.create_action = self.menu.addAction("Создать проект…", self.create_project_action)
         self.open_action = self.menu.addAction("Открыть проект…", self.open_project_action)
+        self.demo_action = self.menu.addAction("Открыть демошколу", self.open_demo_action)
         self.close_action = self.menu.addAction("Закрыть проект", self.close_project_action)
         self.menu.addSeparator()
         self.menu.addAction("Выход", self.close)
@@ -168,13 +184,25 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
             "Выгрузить выбранное расписание в Excel…", lambda: self.export(selected=True)
         )
 
+        stats_menu = self.menubar.addMenu("Статистика")
+        self.stats_action = stats_menu.addAction("Итоги расчёта…", self.show_statistics)
         toolbar = self.addToolBar("Расчёт")
+        self.toolbar = toolbar
+        toolbar.setMovable(False)
         toolbar.setObjectName("run_toolbar")
+        wordmark = QtWidgets.QLabel("EdTable")
+        wordmark.setObjectName("wordmark")
+        toolbar.addWidget(wordmark)
         toolbar.addAction(self.run_action)
+        toolbar.widgetForAction(self.run_action).setObjectName("primary")
         toolbar.addAction(self.view_action)
 
         self.project_label = QtWidgets.QLabel()
         self.run_label = QtWidgets.QLabel()
+        self.progress = QtWidgets.QProgressBar()
+        self.progress.setRange(0, 0)
+        self.progress.setFixedSize(110, 6)
+        self.statusbar.addPermanentWidget(self.progress)
         self.statusbar.addWidget(self.project_label, 1)
         self.statusbar.addPermanentWidget(self.run_label)
 
@@ -183,6 +211,14 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
         waiting = self._pending is not None
         self.create_action.setEnabled(not waiting)
         self.open_action.setEnabled(not waiting)
+        self.demo_action.setEnabled(not waiting and not self.runner.active)
+        self.stats_action.setEnabled(has_project and not waiting)
+        self.progress.setVisible(self.runner.active)
+        self.toolbar.setVisible(has_project)
+        self.verticalLayoutWidget.setVisible(has_project)
+        self.FileEditor.setProperty("opened", has_project)
+        self.FileEditor.style().unpolish(self.FileEditor)
+        self.FileEditor.style().polish(self.FileEditor)
         self.close_action.setEnabled(has_project and not waiting)
         self.run_action.setEnabled(has_project and not waiting and not self.runner.active)
         for action in (self.view_action, self.export_all_action, self.export_one_action):
@@ -581,6 +617,32 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
 
     # --- проект ---
 
+    def open_demo_action(self):
+        if self.runner.active or not self.leave_current_form():
+            return
+        try:
+            project = open_demo()
+        except BackendError as exc:
+            self.dialogs.error("Демошкола", exc.message)
+            return
+        self.replace_project(project)
+        self.select_node(Node("schedules"))
+
+    def show_statistics(self):
+        if self.project is None:
+            return
+        try:
+            versions = self.project.schedules.list_versions()
+        except BackendError as exc:
+            self.backend_error("Статистика недоступна", exc)
+            return
+        if not versions:
+            self.dialogs.info("Статистика", "Сначала рассчитайте расписание (F5).")
+            return
+        current = self.schedule_page.version()
+        selected = current.version_id if current else versions[0].version_id
+        StatisticsDialog(self.project, versions, selected, self).exec_()
+
     def create_project_action(self) -> None:
         if not self.leave_current_form():
             return
@@ -642,6 +704,8 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
 
     def set_project(self, project) -> None:
         self.project = project
+        self.TreeSearchBar.clear()
+        self.run_label.clear()
         self._shown_node = None
         for form in self.forms.values():
             form.entity_id = None
@@ -651,7 +715,7 @@ class ObjectEditorWindow(QtWidgets.QMainWindow):
         if project is None:
             self.setWindowTitle("EdTable")
             self.project_label.setText("Проект не открыт")
-            self.show_placeholder("Создайте или откройте проект: меню «Проект».")
+            self.FileEditor.setCurrentWidget(self.welcome)
         else:
             self.setWindowTitle(f"EdTable — {project.path}")
             self.project_label.setText(f"Проект: {project.path}")

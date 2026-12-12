@@ -11,6 +11,7 @@ from edtable.scheduler import Assignment, Group, Lesson, Room, Subject, Teacher,
 
 from . import store
 from .errors import BackendError, storage_errors
+from .statistics import Statistics, gap_count
 
 
 @dataclass(frozen=True)
@@ -123,7 +124,7 @@ class RunStore:
         with self.connection() as db:
             db.execute(f"UPDATE runs SET {assignments} WHERE id=?", (*columns.values(), run_id))
 
-    def publish(self, run_id, revision, week, result):
+    def publish(self, run_id, revision, week, result, report):
         version = str(uuid4())
         with self.connection() as db:
             db.execute(
@@ -138,6 +139,7 @@ class RunStore:
                     week.grid.periods,
                 ),
             )
+            db.execute("INSERT INTO version_reports VALUES (?, ?)", (version, store.encode(report)))
             db.executemany(
                 "INSERT INTO owners VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 ((version, *owner) for owner in _owners(week)),
@@ -218,6 +220,39 @@ class Schedules:
 
     def list_versions(self):
         return self._versions()
+
+    def statistics(self, version_id):
+        with storage_errors():
+            row = self.db.execute(
+                "SELECT r.seconds, r.solver_status, s.report FROM versions v "
+                "JOIN runs r ON v.run_id=r.id LEFT JOIN version_reports s ON v.id=s.version_id "
+                "WHERE v.id=?",
+                (version_id,),
+            ).fetchone()
+            if row is None:
+                raise BackendError("not_found", "Версия расписания не найдена")
+            lessons = self.db.execute(
+                "SELECT day, period, class_id, teacher_id FROM lessons WHERE version_id=?",
+                (version_id,),
+            ).fetchall()
+            names = dict(
+                self.db.execute(
+                    "SELECT id, name FROM owners WHERE version_id=? "
+                    "AND kind IN ('class','teacher')",
+                    (version_id,),
+                )
+            )
+        report = json.loads(row[2]) if row[2] else {}
+        for wish in report.get("wishes", []):
+            wish["owner"] = names[wish["owner"]]
+        return Statistics(
+            seconds=row[0],
+            solver_status=row[1],
+            lessons=len(lessons),
+            class_gaps=gap_count((day, period, group) for day, period, group, _ in lessons),
+            teacher_gaps=gap_count((day, period, teacher) for day, period, _, teacher in lessons),
+            **report,
+        )
 
     def _selection(self, version_id, week, filters, *, whole_school=False):
         if not isinstance(version_id, str) or not (versions := self._versions(version_id)):

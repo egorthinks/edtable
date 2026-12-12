@@ -158,6 +158,10 @@ def open_project(path: str | Path) -> Project:
             migrate_v2(school, SCHOOL_V2)
         if schedules_version == 1:
             migrate_v2(schedules, SCHEDULES_V2)
+        schedules.execute(
+            "CREATE TABLE IF NOT EXISTS version_reports ("
+            "version_id TEXT PRIMARY KEY REFERENCES versions, report TEXT NOT NULL)"
+        )
         recover_runs(schedules)
         project = Project(path, project_id, school, schedules)
         connections.pop_all()

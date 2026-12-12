@@ -2,8 +2,9 @@
 
 import re
 from datetime import datetime
+from zlib import crc32
 
-from PyQt5 import QtCore, QtWidgets
+from PyQt5 import QtCore, QtGui, QtWidgets
 
 from edtable.backend import BackendError
 from edtable.schedule_display import DAY_SHORT, cell_text
@@ -20,7 +21,7 @@ OWNER_KINDS = (
 
 def version_title(version) -> str:
     created = datetime.fromisoformat(version.created_at).astimezone()
-    return f"{created:%d.%m.%Y %H:%M} · ревизия данных {version.source_revision}"
+    return f"{created:%d.%m.%Y  ·  %H:%M:%S}"
 
 
 class SchedulePage(QtWidgets.QWidget):
@@ -29,28 +30,24 @@ class SchedulePage(QtWidgets.QWidget):
         self.main = main
         self.lessons = []
 
-        splitter = QtWidgets.QSplitter(QtCore.Qt.Horizontal)
-        left = QtWidgets.QWidget()
-        left_layout = QtWidgets.QVBoxLayout(left)
-        left_layout.addWidget(QtWidgets.QLabel("Рассчитанные версии"))
-        self.versions = QtWidgets.QListWidget()
+        self.versions = QtWidgets.QComboBox()
         self.empty = QtWidgets.QLabel("Расписание ещё не рассчитано.")
         self.empty.setWordWrap(True)
-        left_layout.addWidget(self.empty)
-        left_layout.addWidget(self.versions)
 
-        right = QtWidgets.QWidget()
-        right_layout = QtWidgets.QVBoxLayout(right)
+        right_layout = QtWidgets.QVBoxLayout(self)
         chooser = QtWidgets.QHBoxLayout()
         self.owner_kind = QtWidgets.QComboBox()
         for key, label, _ in OWNER_KINDS:
             self.owner_kind.addItem(label, key)
         self.owner = RefCombo()
         self.owner.setMinimumWidth(220)
-        chooser.addWidget(QtWidgets.QLabel("Чьё расписание:"))
+        chooser.addWidget(QtWidgets.QLabel("Версия"))
+        chooser.addWidget(self.versions, 1)
+        chooser.addSpacing(12)
         chooser.addWidget(self.owner_kind)
         chooser.addWidget(self.owner, 1)
         self.info = QtWidgets.QLabel()
+        self.info.setObjectName("sectionBar")
         self.info.setWordWrap(True)
         self.message = QtWidgets.QLabel()
         self.message.setWordWrap(True)
@@ -58,6 +55,9 @@ class SchedulePage(QtWidgets.QWidget):
         self.grid = QtWidgets.QTableWidget()
         self.grid.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         self.grid.setWordWrap(True)
+        self.grid.setObjectName("timetable")
+        self.grid.horizontalHeader().setMinimumSectionSize(104)
+        self.grid.verticalHeader().setMinimumSectionSize(59)
         self.grid.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.Stretch)
         self.grid.verticalHeader().setSectionResizeMode(QtWidgets.QHeaderView.ResizeToContents)
         buttons = QtWidgets.QHBoxLayout()
@@ -66,19 +66,14 @@ class SchedulePage(QtWidgets.QWidget):
         buttons.addWidget(self.export_all_button)
         buttons.addWidget(self.export_one_button)
         buttons.addStretch(1)
+        right_layout.addWidget(self.empty)
         right_layout.addLayout(chooser)
         right_layout.addWidget(self.info)
         right_layout.addWidget(self.message)
         right_layout.addWidget(self.grid, 1)
         right_layout.addLayout(buttons)
 
-        splitter.addWidget(left)
-        splitter.addWidget(right)
-        splitter.setStretchFactor(1, 3)
-        layout = QtWidgets.QVBoxLayout(self)
-        layout.addWidget(splitter)
-
-        self.versions.currentItemChanged.connect(lambda *_: self.show_selected())
+        self.versions.currentIndexChanged.connect(lambda *_: self.show_selected())
         self.owner_kind.currentIndexChanged.connect(self.owner_kind_changed)
         self.owner.currentIndexChanged.connect(lambda *_: self.show_selected())
         self.export_all_button.clicked.connect(self.export_all)
@@ -89,8 +84,7 @@ class SchedulePage(QtWidgets.QWidget):
         return self.main.project.schedules
 
     def version(self):
-        item = self.versions.currentItem()
-        return item.data(QtCore.Qt.UserRole) if item else None
+        return self.versions.currentData()
 
     def owner_filter(self) -> dict:
         owner_id = self.owner.value()
@@ -108,19 +102,13 @@ class SchedulePage(QtWidgets.QWidget):
         for version in versions:
             text = version_title(version)
             if version.is_stale:
-                text += "\nДанные школы изменились"
-            item = QtWidgets.QListWidgetItem(text)
-            item.setData(QtCore.Qt.UserRole, version)
-            if version.is_stale:
-                item.setToolTip("После расчёта справочники меняли: версия не отражает их.")
-            self.versions.addItem(item)
+                text += "  ·  Архив"
+            self.versions.addItem(text, version)
             if version.version_id == current:
-                self.versions.setCurrentItem(item)
-        if self.versions.currentItem() is None and self.versions.count():
-            self.versions.setCurrentRow(0)
+                self.versions.setCurrentIndex(self.versions.count() - 1)
         self.versions.blockSignals(False)
         self.empty.setVisible(not versions)
-        self.versions.setVisible(bool(versions))
+        self.versions.setEnabled(bool(versions))
         self.update_owners()
         self.show_selected()
 
@@ -153,8 +141,7 @@ class SchedulePage(QtWidgets.QWidget):
             self.info.clear()
             return
         info = (
-            f"Версия от {version_title(version)}. "
-            f"Сетка: {version.days} дн. × {version.periods} ур."
+            f"Расписание   /   {version.days} дн. в неделю  ·  до {version.periods} уроков в день"
         )
         if version.is_stale:
             info += " Данные школы изменились после расчёта."
@@ -173,13 +160,18 @@ class SchedulePage(QtWidgets.QWidget):
             self.message.setText(exc.message)
             return
         kind = next(iter(selected)).removesuffix("_id")
-        cells: dict[tuple[int, int], list[str]] = {}
+        cells = {}
+        colors = ("#E1F3EE", "#E8EEFF", "#FBEBDC", "#F3E9FB", "#DFF2FA", "#FCF3CE", "#FCE6EA")
         for lesson in self.lessons:
-            cells.setdefault((lesson.day, lesson.period), []).append(cell_text(lesson, kind))
-        for (day, period), texts in cells.items():
+            cells.setdefault((lesson.day, lesson.period), []).append(lesson)
+        for (day, period), lessons in cells.items():
             if day < version.days and 1 <= period <= version.periods:
-                item = QtWidgets.QTableWidgetItem("\n—\n".join(texts))
+                text = "\n—\n".join(cell_text(lesson, kind) for lesson in lessons)
+                item = QtWidgets.QTableWidgetItem(text)
                 item.setTextAlignment(QtCore.Qt.AlignCenter)
+                color = crc32(lessons[0].subject_name.encode()) % len(colors)
+                item.setBackground(QtGui.QColor(colors[color]))
+                item.setToolTip(item.text())
                 self.grid.setItem(period - 1, day, item)
         if not self.lessons:
             self.message.setText("В этой версии у выбранного владельца нет уроков.")

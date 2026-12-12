@@ -58,6 +58,7 @@ class CardForm(QtWidgets.QWidget):
 
         outer = QtWidgets.QVBoxLayout(self)
         self.title = QtWidgets.QLabel()
+        self.title.setObjectName("titleBar")
         font = self.title.font()
         font.setPointSize(font.pointSize() + 4)
         font.setBold(True)
@@ -81,6 +82,7 @@ class CardForm(QtWidgets.QWidget):
 
         buttons = QtWidgets.QHBoxLayout()
         self.save_button = QtWidgets.QPushButton("Сохранить")
+        self.save_button.setObjectName("primary")
         self.save_button.setShortcut(QtGui.QKeySequence.Save)
         self.cancel_button = QtWidgets.QPushButton("Отмена")
         self.delete_button = QtWidgets.QPushButton("Удалить")
