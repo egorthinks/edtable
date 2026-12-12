@@ -12,6 +12,7 @@ from edtable.scheduler import Assignment, CpSatSolver, InvalidProblemError, NoSo
 from . import store
 from .errors import BackendError
 from .schedules import RunStore
+from .statistics import build_report
 from .weekly import build_scenario, read_week
 
 
@@ -99,8 +100,9 @@ class Generation:
             if prepared.fallback_reason:
                 notes.append(BackendError("parser_fallback", prepared.fallback_reason))
             self._update(run_id, parser_name=prepared.parser_name, diagnostics=tuple(notes))
-            result, _ = solve_week(prepared.problem, CpSatSolver(**options))
-            self.store.publish(run_id, revision, week, result)
+            result, validation = solve_week(prepared.problem, CpSatSolver(**options))
+            report = build_report(prepared, result.schedule, validation)
+            self.store.publish(run_id, revision, week, result, report)
         except NoSolutionError as exc:
             status = {"INFEASIBLE": "infeasible", "UNKNOWN": "no_result"}.get(exc.status, "failed")
             changes = dict(

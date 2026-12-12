@@ -9,8 +9,8 @@ from edtable.schedule_display import DAY_SHORT
 GUI_DIR = os.path.dirname(__file__)
 ICONS_DIR = os.path.join(GUI_DIR, "icons")
 
-ON_COLOR = "#81ff8f"
-OFF_COLOR = "#ff6a6a"
+ON_COLOR = "#D8F1E7"
+OFF_COLOR = "#FADBD8"
 
 
 class SlotGrid(QtWidgets.QTableWidget):

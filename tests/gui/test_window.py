@@ -180,6 +180,45 @@ def test_empty_project_shows_missing_data(window, tmp_path):
     assert messages
 
 
+def test_demo_versions_and_statistics(window, tmp_path, monkeypatch, qapp):
+    from gui.demo import QStandardPaths
+    from gui.statistics_dialog import StatisticsDialog
+
+    monkeypatch.setattr(QStandardPaths, "writableLocation", lambda key: str(tmp_path))
+    window.demo_action.trigger()
+    project = window.project
+    assert project.path.is_relative_to(tmp_path)
+    page = window.schedule_page
+    assert window.FileEditor.currentWidget() is page
+    assert page.filled_cells() == 28
+    latest, original = project.schedules.list_versions()
+    page.versions.setCurrentIndex(1)
+    seen = []
+
+    def inspect(dialog):
+        seen.append((dialog.versions.currentData(), dialog.summary.text()))
+        dialog.versions.setCurrentIndex(0)
+        seen.append((dialog.versions.currentData(), dialog.summary.text()))
+
+    monkeypatch.setattr(StatisticsDialog, "exec_", inspect)
+    window.stats_action.trigger()
+    assert seen[0][0] == original.version_id and "20 из 21" in seen[0][1]
+    assert seen[1][0] == latest.version_id and "21 из 21" in seen[1][1]
+    before = project.schedules.statistics(original.version_id)
+    teacher = project.teachers.list()[0]
+    project.wishes.set(teacher.id, "Без окон")
+    window.run_generation()
+    wait_run(window, qapp)
+    new, *_ = project.schedules.list_versions()
+    assert new.version_id != latest.version_id
+    assert project.schedules.statistics(new.version_id).lessons == 112
+    assert project.schedules.statistics(original.version_id) == before
+    window.demo_action.trigger()
+    assert window.project.path != project.path
+    assert project.path.exists()
+    assert len(window.project.schedules.list_versions()) == 2
+
+
 def fill_school(project):
     project.settings.update({"days": 2, "periods": 3})
     room = project.rooms.create({"number": "101", "capacity": 30})

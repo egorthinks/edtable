@@ -112,6 +112,21 @@ def test_export_contents(history, tmp_path, view):
         assert all(not isinstance(v, str) or "Алгебра" not in v for v in grid.values())
 
 
+def test_statistics_before_and_after_report_support(history):
+    path, run, *_ = history
+    with closing(sqlite3.connect(path / "schedules.sqlite")) as db, db:
+        db.execute("DROP TABLE version_reports")
+    with open_project(path) as school:
+        old = school.schedules.statistics(run.version_id)
+        assert old.lessons == 2 and old.wishes is None
+        run_id = school.start_generation()
+    with open_project(path) as school:
+        stats = school.schedules.statistics(school.get_run(run_id).version_id)
+        assert stats.planned == stats.lessons == 2
+        assert stats.violations == 0 and stats.wishes == []
+        assert school.schedules.statistics(run.version_id) == old
+
+
 def test_atomic_failures(history, tmp_path, monkeypatch):
     path, old_run, *_ = history
     with closing(sqlite3.connect(path / "schedules.sqlite")) as db, db:
