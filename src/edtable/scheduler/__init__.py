@@ -16,7 +16,7 @@ from edtable.scheduler.exchange import Deal, Exchange, MoveRequest
 from edtable.scheduler.models import Assignment, Group, Lesson, Room, Subject, Teacher, TimeSlot
 from edtable.scheduler.problem import SchedulingProblem
 from edtable.scheduler.schedule import Schedule
-from edtable.scheduler.solvers import CpSatSolver, Solver, SolveResult
+from edtable.scheduler.solvers import CpSatSolver, DefaultSolver, Solver, SolveResult
 from edtable.scheduler.validation import ValidationReport, validate
 from edtable.scheduler.wishes import Bid, Wish
 
@@ -27,6 +27,7 @@ __all__ = [
     "Bid",
     "Constraint",
     "CpSatSolver",
+    "DefaultSolver",
     "Deal",
     "Exchange",
     "Group",

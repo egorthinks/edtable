@@ -4,6 +4,8 @@
 карточки читают записи по id, все изменения идут через ``edtable.backend``.
 """
 
+from __future__ import annotations
+
 import os
 from pathlib import Path
 
@@ -30,9 +32,8 @@ ADD_LABELS = {
 }
 # Что можно переименовать прямо в дереве: справочник -> поле API.
 RENAMABLE = {"rooms": "number", "subjects": "name", "classes": "name"}
-KIND_LABELS = {kind: singular for kind, (singular, _) in CATALOGS.items()} | {
-    "curriculum": "нагрузка"
-}
+KIND_LABELS = {kind: singular for kind, (singular, _) in CATALOGS.items()}
+KIND_LABELS["curriculum"] = "нагрузка"
 SOLVER_STATUS = {
     "OPTIMAL": "доказанный оптимум (OPTIMAL)",
     "FEASIBLE": "допустимое расписание (FEASIBLE), оптимальность не доказана",
@@ -55,7 +56,8 @@ FAILED_RUNS = {
         "доступны для просмотра.",
     ),
 }
-RANK = {"settings": 0, "schedules": 1} | {kind: 10 + i for i, kind in enumerate(FOLDERS)}
+RANK = {"settings": 0, "schedules": 1}
+RANK.update({kind: 10 + i for i, kind in enumerate(FOLDERS)})
 SORT_ROLE = QtCore.Qt.UserRole + 1
 
 

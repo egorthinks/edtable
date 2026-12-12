@@ -7,9 +7,8 @@
 import os
 
 if os.name == "nt":
-    # На Windows загрузка PyQt5 до нативного модуля CP-SAT может привести
-    # к падению процесса при первом вызове solve().
-    from ortools.sat.python import cp_model  # noqa: F401
+    # Нативные библиотеки решателя должны загрузиться до Qt.
+    from edtable.scheduler import DefaultSolver  # noqa: F401
 
 import PyQt5
 

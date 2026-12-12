@@ -1,6 +1,6 @@
 """Весь конвейер на примерах из examples/: то же, что делает консоль."""
 
-from functools import cache
+from functools import lru_cache
 from pathlib import Path
 
 import pytest
@@ -8,7 +8,7 @@ import pytest
 from edtable.llm import RuleParser, parse_wishes
 from edtable.scenario import load_scenario
 from edtable.scheduler import (
-    CpSatSolver,
+    DefaultSolver,
     Exchange,
     InvalidProblemError,
     run_auction,
@@ -20,14 +20,14 @@ from edtable.scheduler import (
 EXAMPLES = Path(__file__).parent.parent / "examples"
 
 
-@cache
+@lru_cache(maxsize=None)
 def run(name: str):
     scenario = load_scenario(EXAMPLES / name)
     offers, _ = screen(
         parse_wishes(RuleParser(), scenario.wishes, scenario.problem), scenario.problem
     )
     problem = scenario.problem.with_bids(run_auction(offers))
-    result = CpSatSolver(time_limit=20).optimize(problem)
+    result = DefaultSolver(time_limit=20).optimize(problem)
 
     exchange = Exchange(problem, result.schedule)
     deals = []

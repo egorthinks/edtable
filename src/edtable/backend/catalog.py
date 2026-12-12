@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 from dataclasses import MISSING, asdict, dataclass, field, fields
 from uuid import uuid4
@@ -162,11 +164,9 @@ class Catalog:
     def _validate(self, card):
         if isinstance(card, CurriculumEntry):
             pins = self.db.execute(
-                "SELECT id FROM rules WHERE curriculum_id = ? "
-                "AND json_extract(params, '$.ordinal') > ?",
-                (card.id, card.hours),
+                "SELECT id, params FROM rules WHERE curriculum_id = ?", (card.id,)
             )
-            related = [row[0] for row in pins]
+            related = [key for key, raw in pins if json.loads(raw).get("ordinal", 0) > card.hours]
             if related:
                 raise BackendError(
                     "in_use", "Уроки закреплены в расписании", field="hours", related_ids=related
@@ -218,7 +218,7 @@ class Catalog:
         with store.edit(self.db):
             current = self.get(entity_id)
             values = self._values(changes)
-            card = self.model(**(asdict(current) | values))
+            card = self.model(**{**asdict(current), **values})
             return self._save(card, values.keys(), create=False)
 
     def delete(self, entity_id):

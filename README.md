@@ -1,20 +1,23 @@
 # edtable
 
-## Установка на Windows x64
+## Установка на Windows
 
-Скачайте **EdTable.exe** из [последнего релиза](https://github.com/egorthinks/edtable/releases/latest)
-и запустите файл. Python и отдельная установка зависимостей не нужны. Для знакомства
+В [GitHub Releases](https://github.com/egorthinks/edtable/releases) выберите файл для вашей системы.
+На Windows x64 используйте **EdTable.exe**, на 32-битной Windows — экспериментальную
+сборку **EdTable-Legacy.exe** с генератором Z3. Совместимость с Windows 7 ещё
+не проверена. Python и отдельная установка зависимостей не нужны. Для знакомства
 с программой нажмите «Открыть демошколу».
 
-**EdTable-CLI.exe** — консольный вариант. Скачайте [пример школы](examples/school.json)
+**EdTable-CLI.exe** — консольный вариант для x64. Скачайте [пример школы](examples/school.json)
 рядом с ним и выполните в PowerShell `./EdTable-CLI.exe school.json`.
 
 ### Выпуск новой версии
 
 Отправка тега вида `v1.2.3` на GitHub запускает **Windows release**. Сборка выполняет
-тесты, проверяет оба исполняемых файла на примере школы и публикует их в GitHub Releases.
+тесты на x64 и x86, проверяет три исполняемых файла на примере школы и публикует
+их в GitHub Releases после успеха обеих сборок.
 Для пробной сборки без публикации выберите **Actions → Windows release → Run workflow**.
-Оба файла будут в архиве артефактов запуска.
+Файлы будут в артефактах `EdTable-windows-x64` и `EdTable-windows-x86`.
 
 Для локальной сборки в активном окружении Python 3.13 x64 из корня репозитория:
 
@@ -24,6 +27,28 @@ python -m pip install -r requirements-runtime.txt pyinstaller==6.22.3
 ```
 
 Готовые файлы появятся в `dist/`.
+
+## Legacy на Python 3.8 x86
+
+Для запуска из исходников на Windows установите Python 3.8.10 (32-bit).
+В PowerShell из корня репозитория выполните команды ниже. Если в PATH установлен
+другой Python, в первой команде укажите путь к 32-битному `python.exe`.
+
+```powershell
+python -m venv build/venv38
+.\build\venv38\Scripts\python.exe -m pip install --upgrade pip
+.\build\venv38\Scripts\python.exe -m pip install -r requirements-legacy.txt -e .
+.\build\venv38\Scripts\python.exe -m gui
+```
+
+Для сборки `dist/EdTable-Legacy.exe` активируйте созданное окружение x86.
+Скрипт проверит запуск приложения, расчёт демошколы, статистику и экспорт XLSX.
+
+```powershell
+.\build\venv38\Scripts\Activate.ps1
+python -m pip install setuptools==75.3.2 pyinstaller==6.11.1
+./packaging/windows/build.ps1 -Legacy
+```
 
 ## Как запустить у себя
 

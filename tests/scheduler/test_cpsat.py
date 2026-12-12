@@ -1,8 +1,10 @@
+from __future__ import annotations
+
 import pytest
 
 from edtable.scheduler import (
     Bid,
-    CpSatSolver,
+    DefaultSolver,
     Group,
     Lesson,
     NoSolutionError,
@@ -31,7 +33,7 @@ from edtable.scheduler.problem import SchedulingProblem
 from edtable.scheduler.wishes import AnyOf, AvoidSlots, MaxDays, MaxPerDay, NoGaps
 from helpers import grid, with_rules
 
-solver = CpSatSolver(time_limit=10, workers=4)
+solver = DefaultSolver(time_limit=10, workers=4)
 
 
 def test_schedule_places_every_lesson_once_without_violations(school):
@@ -80,7 +82,7 @@ def test_objective_matches_what_the_schedule_actually_gives(school):
         SplitLessons(4),
         bids=run_auction(offers),
     )
-    fair = CpSatSolver(time_limit=10, workers=4, fairness=3)
+    fair = DefaultSolver(time_limit=10, workers=4, fairness=3)
 
     result = fair.optimize(problem)
 
@@ -149,7 +151,7 @@ def test_fairness_does_not_let_one_person_lose_everything():
     )
 
     def points(fairness: int) -> dict[str, int]:
-        schedule = CpSatSolver(time_limit=10, workers=2, fairness=fairness).solve(problem)
+        schedule = DefaultSolver(time_limit=10, workers=2, fairness=fairness).solve(problem)
         return {owner: acc.points for owner, acc in settle(bids, schedule).items()}
 
     assert points(0) == {"A": 0, "B": 100, "C": 100}

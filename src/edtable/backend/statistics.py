@@ -1,5 +1,7 @@
 """Итоги расчёта на момент публикации версии."""
 
+from __future__ import annotations
+
 from collections import defaultdict
 from dataclasses import dataclass
 

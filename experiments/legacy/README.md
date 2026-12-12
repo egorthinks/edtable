@@ -18,8 +18,9 @@ Python 3.8.10 x86. В окружении x86 установите зависим
 У портативного Python без pip зависимости можно установить через pip основной
 среды с параметрами `--target build/legacy38 --platform win32 --python-version 38 --only-binary=:all: --no-deps`.
 
-Для автономной проверки скопируйте `demo-model.json`, `test.cmd` и
-`z3_worker.py` в папку портативного Python x86 с зависимостями.
+Для автономной проверки скопируйте `demo-model.json`, `test.cmd`,
+`z3_worker.py` и `src/edtable/scheduler/solvers/z3_engine.py` в папку
+портативного Python x86 с зависимостями.
 Запустите `test.cmd`. В `result.txt` ожидаются 32 бита, 112 уроков,
 OPTIMAL, 1700 баллов и PASS. Эта проверка решает заранее подготовленную
 модель. Для независимой проверки всех правил нужен полный запуск compare.py.

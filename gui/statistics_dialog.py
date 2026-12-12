@@ -74,9 +74,9 @@ class StatisticsDialog(QtWidgets.QDialog):
         result = "Оптимум доказан" if stats.solver_status == "OPTIMAL" else "Решение найдено"
         self.status.setText(f"{result} за {stats.seconds:.2f} с")
         counts = (lessons, stats.class_gaps, stats.teacher_gaps, stats.violations)
-        for value, count in zip(self.values, counts, strict=True):
+        for index, count in enumerate(counts):
             if count is not None:
-                value.setText(str(count))
+                self.values[index].setText(str(count))
         if stats.wishes is None:
             self.summary.setText("В этой версии подробности о пожеланиях ещё не сохранялись.")
             return

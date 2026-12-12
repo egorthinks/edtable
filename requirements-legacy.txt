@@ -1,0 +1,9 @@
+# Python 3.8, Windows x86
+PyQt5==5.15.11
+PyQt5-Qt5==5.15.2
+PyQt5-sip==12.15.0
+psutil==7.1.1
+XlsxWriter==3.2.0
+z3-solver==4.13.0.0
+importlib-resources==6.4.5
+zipp==3.20.2

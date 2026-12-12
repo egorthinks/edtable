@@ -5,7 +5,8 @@ from helpers import with_rules
 
 
 def placed(lessons, room, *slots):
-    pairs = zip(lessons, slots, strict=True)
+    assert len(lessons) == len(slots)
+    pairs = zip(lessons, slots)
     return Schedule([Assignment(lesson, slot, room) for lesson, slot in pairs])
 
 

@@ -2,7 +2,7 @@ import json
 import sqlite3
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from uuid import uuid4
 
 import psutil
@@ -133,7 +133,7 @@ class RunStore:
                     version,
                     run_id,
                     revision,
-                    datetime.now(UTC).isoformat(),
+                    datetime.now(timezone.utc).isoformat(),
                     week.grid.weeks,
                     week.grid.days,
                     week.grid.periods,
@@ -272,7 +272,7 @@ class Schedules:
             owner = self.db.execute(
                 "SELECT kind, id, name, class_id FROM owners "
                 "WHERE version_id=? AND kind=? AND id=?",
-                (version_id, key.removesuffix("_id"), value),
+                (version_id, key.rsplit("_", 1)[0], value),
             ).fetchone()
         if owner is None:
             raise BackendError(

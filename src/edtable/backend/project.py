@@ -1,8 +1,11 @@
+from __future__ import annotations
+
 import sqlite3
 from contextlib import ExitStack, closing
 from pathlib import Path
 from uuid import uuid4
 
+from . import store
 from .catalog import Catalog
 from .errors import BackendError, storage_errors
 from .generation import Generation
@@ -140,7 +143,18 @@ def _connect(path, kind, stack):
     try:
         return db, _read_metadata(db, kind)
     except sqlite3.DatabaseError as exc:
-        if exc.sqlite_errorname in {"SQLITE_ERROR", "SQLITE_NOTADB", "SQLITE_CORRUPT"}:
+        code = getattr(exc, "sqlite_errorname", None)
+        if code in {"SQLITE_ERROR", "SQLITE_NOTADB", "SQLITE_CORRUPT"} or (
+            code is None
+            and str(exc).startswith(
+                (
+                    "no such table",
+                    "no such column",
+                    "file is not a database",
+                    "database disk image is malformed",
+                )
+            )
+        ):
             raise BackendError("invalid_project", f"Повреждён файл {filename.name}") from exc
         raise
 
@@ -152,7 +166,7 @@ def open_project(path: str | Path) -> Project:
         schedules, (schedules_id, schedules_version) = _connect(path, "schedules", connections)
         if project_id != schedules_id:
             raise BackendError("invalid_project", "Файлы принадлежат разным проектам")
-        school.row_factory = sqlite3.Row
+        store.configure_school(school)
         school.execute("PRAGMA foreign_keys = ON")
         if school_version == 1:
             migrate_v2(school, SCHOOL_V2)

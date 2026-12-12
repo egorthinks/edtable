@@ -1,4 +1,4 @@
-"""Солвер на OR-Tools CP-SAT.
+"""Общая модель расписания и реализация для OR-Tools CP-SAT.
 
 Модель: булева переменная на каждый допустимый вариант «занятие — слот —
 аудитория». Жёсткие правила становятся ограничениями, ставки участников —
@@ -19,8 +19,7 @@ import time
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
-
-from ortools.sat.python import cp_model
+from typing import TYPE_CHECKING, Dict, List, Tuple
 
 from edtable.scheduler.auction import BUDGET
 from edtable.scheduler.constraints import DailyLimit, UnaryConstraint
@@ -31,15 +30,18 @@ from edtable.scheduler.schedule import Schedule
 from edtable.scheduler.solvers.base import Solver
 from edtable.scheduler.wishes import Bid
 
-Domains = dict[str, list[tuple[TimeSlot, Room]]]
+if TYPE_CHECKING:
+    from ortools.sat.python import cp_model
+
+Domains = Dict[str, List[Tuple[TimeSlot, Room]]]
 
 
 class CpSatContext:
     """Модель CP-SAT плюс удобные доступы к переменным для правил и пожеланий."""
 
-    def __init__(self, problem: SchedulingProblem, domains: Domains):
+    def __init__(self, problem: SchedulingProblem, domains: Domains, model, *, combine=False):
         self.problem = problem
-        self.model = cp_model.CpModel()
+        self.model = model
         self.slots = sorted(problem.slots)
         self.days = list(problem.days)
         self._day_slots = {day: problem.day_slots(day) for day in self.days}
@@ -54,8 +56,17 @@ class CpSatContext:
         self.false = self.model.new_bool_var("false")
         self.model.add(self.false == 0)
 
+        # У взаимозаменяемых уроков выбираем сразу несколько разных слотов.
+        # Индивидуальные закрепления уже учтены в списках допустимых вариантов.
+        batches = defaultdict(list)
         for lesson in problem.lessons:
-            self._add_lesson(lesson, domains[lesson.id])
+            key = lesson.id
+            if combine:
+                key = (lesson.group, lesson.subject, lesson.teacher, tuple(domains[lesson.id]))
+            batches[key].append(lesson)
+        self.lessons = {copies[0].id: copies for copies in batches.values()}
+        for lesson_id, copies in self.lessons.items():
+            self._add_lesson(copies[0], domains[lesson_id])
 
     def _add_lesson(self, lesson: Lesson, options: list[tuple[TimeSlot, Room]]) -> None:
         by_slot: dict[TimeSlot, list] = defaultdict(list)
@@ -75,7 +86,12 @@ class CpSatContext:
             self._owner_slot[(lesson.teacher.id, slot)].append(at)
             self._owner_slot[(lesson.group.id, slot)].append(at)
 
-        self.model.add_exactly_one(self._at[(lesson.id, s)] for s in by_slot)
+        count = len(self.lessons[lesson.id])
+        terms = [self._at[(lesson.id, s)] for s in by_slot]
+        if count == 1:
+            self.model.add_exactly_one(terms)
+        else:
+            self.model.add(sum(terms) == count)
 
     def day_slots(self, day: int) -> list[TimeSlot]:
         return self._day_slots[day]
@@ -142,8 +158,8 @@ class SolveResult:
         return max(0.0, (self.bound - self.objective) / abs(self.bound))
 
 
-class CpSatSolver(Solver):
-    name = "cp-sat"
+class ScheduleSolver(Solver):
+    """Общая постановка задачи и перестановок для CP-SAT и Z3."""
 
     def __init__(
         self,
@@ -185,18 +201,17 @@ class CpSatSolver(Solver):
         model.maximize(objective)
 
         solver, status, seconds = self._run(model, self.time_limit)
-        if status == cp_model.INFEASIBLE:
+        if status == "INFEASIBLE":
             raise NoSolutionError(_explain(diagnose(problem, domains)))
-        if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        if status not in ("OPTIMAL", "FEASIBLE"):
             raise NoSolutionError(
-                f"За {self.time_limit:.0f} с не нашлось ни одного расписания "
-                f"(статус {solver.status_name(status)}).",
-                status=solver.status_name(status),
+                f"За {self.time_limit:.0f} с не нашлось ни одного расписания (статус {status}).",
+                status=status,
             )
 
         return SolveResult(
             schedule=_extract(ctx, solver),
-            status=solver.status_name(status),
+            status=status,
             objective=solver.objective_value,
             bound=solver.best_objective_bound,
             seconds=seconds,
@@ -245,7 +260,8 @@ class CpSatSolver(Solver):
             if not domains[lesson.id]:
                 return None
 
-        ctx = self._build(problem, domains)
+        # При перестановке важен идентификатор каждого конкретного урока.
+        ctx = self._build_context(problem, domains)
         model = ctx.model
         for bid in protect:
             model.add(bid.wish.encode(ctx) == 1)
@@ -257,39 +273,53 @@ class CpSatSolver(Solver):
 
         for owner_id, slot in keep_free:
             model.add(ctx.busy(owner_id, slot) == 0)
+        # Один урок даёт один член суммы независимо от количества доступных кабинетов.
+        moved = sum(1 - ctx.at(lid, old.slot) for lid, old in current.items())
         if max_moves is not None:
-            model.add(
-                sum(
-                    var
-                    for (lesson_id, slot, _), var in ctx.place.items()
-                    if slot != current[lesson_id].slot
-                )
-                <= max_moves
-            )
+            model.add(moved <= max_moves)
 
-        # Сменить время хуже, чем сменить кабинет.
-        changes = sum(
-            (3 if slot != current[lesson_id].slot else 1) * var
-            for (lesson_id, slot, room_id), var in ctx.place.items()
-            if (slot, room_id) != (current[lesson_id].slot, current[lesson_id].room.id)
+        # Смена кабинета стоит 1, смена времени — 1 + 2.
+        changed = sum(
+            1 - ctx.place.get((lid, old.slot, old.room.id), 0) for lid, old in current.items()
         )
+        changes = 2 * moved + changed
         gain = sum(bid.points * bid.wish.encode(ctx) for bid in favor)
         # Очко ставки дороже любого числа перестановок: их меньше, чем 3 * len(place).
         model.maximize(3 * len(ctx.place) * gain - changes)
 
         solver, status, _ = self._run(model, time_limit)
-        if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        if status not in ("OPTIMAL", "FEASIBLE"):
             return None
         return _extract(ctx, solver)
 
     def _build(self, problem: SchedulingProblem, domains: Domains) -> CpSatContext:
-        ctx = CpSatContext(problem, domains)
+        return self._build_context(problem, domains)
+
+    def _build_context(self, problem, domains, *, combine=False):
+        ctx = CpSatContext(problem, domains, self._model(), combine=combine)
         for constraint in problem.constraints:
             if constraint.hard:
                 constraint.encode(ctx)
         return ctx
 
+    def _model(self):
+        raise NotImplementedError
+
+    def _run(self, model, time_limit):
+        raise NotImplementedError
+
+
+class CpSatSolver(ScheduleSolver):
+    name = "cp-sat"
+
+    def _model(self):
+        from ortools.sat.python import cp_model
+
+        return cp_model.CpModel()
+
     def _run(self, model: cp_model.CpModel, time_limit: float):
+        from ortools.sat.python import cp_model
+
         solver = cp_model.CpSolver()
         solver.parameters.max_time_in_seconds = time_limit
         solver.parameters.num_workers = self.workers
@@ -297,7 +327,7 @@ class CpSatSolver(Solver):
         solver.parameters.log_search_progress = self.log
         started = time.perf_counter()
         status = solver.solve(model)
-        return solver, status, time.perf_counter() - started
+        return solver, solver.status_name(status), time.perf_counter() - started
 
 
 def _unary(problem: SchedulingProblem) -> list[UnaryConstraint]:
@@ -318,12 +348,12 @@ def full_domains(problem: SchedulingProblem) -> Domains:
 
 
 def _extract(ctx: CpSatContext, solver: cp_model.CpSolver) -> Schedule:
-    lessons = {lesson.id: lesson for lesson in ctx.problem.lessons}
+    lessons = {key: iter(copies) for key, copies in ctx.lessons.items()}
     rooms = {room.id: room for room in ctx.problem.rooms}
     return Schedule(
         sorted(
             (
-                Assignment(lessons[lesson_id], slot, rooms[room_id])
+                Assignment(next(lessons[lesson_id]), slot, rooms[room_id])
                 for (lesson_id, slot, room_id), var in ctx.place.items()
                 if solver.boolean_value(var)
             ),

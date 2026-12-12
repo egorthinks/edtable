@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import sqlite3
 from collections import defaultdict
 from contextlib import closing
@@ -22,7 +24,7 @@ from edtable.scheduler.constraints import (
     Unavailable,
 )
 
-from . import catalog
+from . import catalog, store
 from .errors import BackendError, storage_errors
 from .planning import Grid, Rules, Settings, readiness
 from .rooms import RoomCard, Rooms
@@ -75,7 +77,7 @@ def snapshot(db, project_id):
 def read_week(path, project_id):
     uri = (path / "school.sqlite").as_uri() + "?mode=ro"
     with storage_errors(), closing(sqlite3.connect(uri, uri=True)) as db:
-        db.row_factory = sqlite3.Row
+        store.configure_school(db)
         return snapshot(db, project_id)
 
 

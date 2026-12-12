@@ -4,6 +4,8 @@
 использовать как ключи словарей.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 
 DAY_NAMES = ("пн", "вт", "ср", "чт", "пт", "сб", "вс")

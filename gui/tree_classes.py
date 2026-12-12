@@ -4,6 +4,8 @@
 постоянный id из API. Всё остальное читается из проекта по этому id.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 # Справочники проекта в порядке показа в дереве: имя атрибута Project -> подписи.

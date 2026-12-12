@@ -1,5 +1,7 @@
 """Поля карточек: сетка слотов, выбор одной и нескольких связанных записей."""
 
+from __future__ import annotations
+
 import os
 
 from PyQt5 import QtCore, QtGui, QtWidgets, uic

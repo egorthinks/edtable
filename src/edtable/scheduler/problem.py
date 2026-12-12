@@ -1,5 +1,7 @@
 """Входные данные для алгоритма."""
 
+from __future__ import annotations
+
 from collections import Counter
 from dataclasses import dataclass
 from functools import cached_property
@@ -122,7 +124,7 @@ class SchedulingProblem:
         """Участники, у которых есть хотя бы одна ставка."""
         return sorted({bid.owner for bid in self.bids})
 
-    def with_bids(self, bids) -> "SchedulingProblem":
+    def with_bids(self, bids) -> SchedulingProblem:
         return SchedulingProblem(
             self.lessons, self.rooms, self.slots, self.constraints, tuple(bids)
         )

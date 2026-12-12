@@ -1,5 +1,7 @@
 """Общие помощники для тестов (conftest — только для фикстур)."""
 
+from __future__ import annotations
+
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 

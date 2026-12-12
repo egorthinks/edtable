@@ -4,6 +4,8 @@
 было заменить заглушкой и не ждать нажатий.
 """
 
+from __future__ import annotations
+
 from PyQt5 import QtCore, QtWidgets
 
 from edtable.backend import BackendError
