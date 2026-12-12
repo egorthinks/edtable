@@ -1,9 +1,5 @@
 # Поставили новое, допишите сюда с точной версией и закоммитьте в свою ветку.
 
+-r requirements-runtime.txt
 flet==0.86.5
-ortools==9.15.6755
-pyqt5==5.15.11
 pyqt5designer==5.14.1
-pandas==3.1.1
-XlsxWriter==3.2.9
-psutil==7.1.3

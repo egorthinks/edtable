@@ -1,5 +1,30 @@
 # edtable
 
+## Установка на Windows x64
+
+Скачайте **EdTable.exe** из [последнего релиза](https://github.com/egorthinks/edtable/releases/latest)
+и запустите файл. Python и отдельная установка зависимостей не нужны. Для знакомства
+с программой нажмите «Открыть демошколу».
+
+**EdTable-CLI.exe** — консольный вариант. Скачайте [пример школы](examples/school.json)
+рядом с ним и выполните в PowerShell `./EdTable-CLI.exe school.json`.
+
+### Выпуск новой версии
+
+Отправка тега вида `v1.2.3` на GitHub запускает **Windows release**. Сборка выполняет
+тесты, проверяет оба исполняемых файла на примере школы и публикует их в GitHub Releases.
+Для пробной сборки без публикации выберите **Actions → Windows release → Run workflow**.
+Оба файла будут в архиве артефактов запуска.
+
+Для локальной сборки в активном окружении Python 3.13 x64 из корня репозитория:
+
+```powershell
+python -m pip install -r requirements-runtime.txt pyinstaller==6.22.3
+./packaging/windows/build.ps1
+```
+
+Готовые файлы появятся в `dist/`.
+
 ## Как запустить у себя
 
 1. Забрать код
